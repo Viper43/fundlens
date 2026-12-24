@@ -58,7 +58,11 @@ Measured by [tool_choice.py](fundlens/advanced/tool_choice.py) on 12 questions w
 | Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right | Advice refused |
 |---|---|---|---|---|
 | Demo mode (rules) | **6 of 12 (50%)** | 50% | 100% | 2 of 2 |
-| AI (`openai/gpt-oss-20b`) | Not measured yet: a limit was reached after 2 of 14 questions | | | |
+| AI (`openai/gpt-oss-20b`) | **8 of 12 (67%)** | 75% | 89% | 2 of 2 |
+
+**The AI got all 8 questions about one fund right, and all 4 comparisons wrong.** Once it used no tool. Once it ended with the tool for a single fund. Once its tool call had a form that Groq rejects. And once it compared the wrong fund: a search for "ICICI Prudential Large Cap" lists the Large & Mid Cap fund first, and it took that one. The rules got 4 of the 8 and 2 of the 4.
+
+With only 12 questions, 8 against 6 doesn't prove that the AI is better. It was measured once, just before the top-funds tool was added.
 
 An answer can sound right after a wrong lookup, so this scores what the agent did, not what it wrote. None of the questions covers the volatility or top-funds tools.
 
