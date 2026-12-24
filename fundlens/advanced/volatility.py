@@ -2,6 +2,7 @@
 import math
 import statistics
 
+from ..calculations import check_units
 from ..fund_data import FundData, FundDataError, History, Price
 
 
@@ -45,6 +46,7 @@ class VolatilityTool:
         if len(prices) < years * 12 + 1:
             raise FundDataError(f"{history.name} does not have {years} full year(s) of monthly prices: "
                                 f"its first price is from {history.prices[0].day:%d %b %Y}.")
+        check_units(history.name, [p for p in history.prices if p.day >= prices[0].day])
         return {
             "fund": history.name, "code": code, "years": years,
             "from": prices[0].day.isoformat(), "to": prices[-1].day.isoformat(),

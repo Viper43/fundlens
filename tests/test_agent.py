@@ -40,7 +40,7 @@ async def test_model_picks_tools_and_a_second_agent_writes(make_lens):
     lens = make_lens(call("latest_nav", code=1), "DONE", "The answer from the explainer.")
     reply = await lens.ask("NAV of Alpha?")
     assert reply.mode == "ai" and reply.text == "The answer from the explainer."
-    assert set(lens.fake_model.tool_names) == {"search_funds", "latest_nav", "fund_return", "compare_funds", "fund_volatility"}
+    assert set(lens.fake_model.tool_names) == {"search_funds", "latest_nav", "fund_return", "compare_funds", "fund_volatility", "top_funds"}
     explainer_saw = lens.fake_model.seen[-1][-1].content
     assert "Alpha Flexi Cap Fund" in explainer_saw and "<question>NAV of Alpha?</question>" in explainer_saw
 

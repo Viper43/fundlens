@@ -3,7 +3,7 @@
 The MCP connection is real, but runs inside the test instead of in a separate program.
 """
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -21,11 +21,49 @@ FUNDS = {
     2: ("Alpha Flexi Cap Fund - Regular Plan - Growth", 0.0003),
     3: ("Beta Large Cap Fund - Direct Plan - Growth", 0.0002),
     4: ("Alpha Flexi Cap Fund - Direct Plan - IDCW", 0.0004),
+    5: ("Gamma Large Cap Fund - Direct Plan - Growth", 0.0001),  # on UNIT_CHANGE, ten of its units became one
 }
+CATEGORIES = {"Equity Scheme - Flexi Cap Fund": [1, 2, 4], "Equity Schemes - Large Cap Fund": [3, 5]}
+FIRST_DAY = LAST_DAY - timedelta(days=6 * 365 - 1)
+UNIT_CHANGE = date(2025, 6, 2)
+
+
+def nav(code: int, day: date) -> float:
+    price = 100 * (1 + FUNDS[code][1]) ** (day - FIRST_DAY).days
+    return price * 10 if code == 5 and day >= UNIT_CHANGE else price
+
+
+def weekdays(first: date, last: date) -> list[date]:
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    return [day for day in days if day.weekday() < 5]
+
+
+def fake_amfi(request: httpx.Request) -> httpx.Response:
+    """Like AMFI's two files with every fund. They have the same columns in a different order."""
+    dates, columns = [LAST_DAY], ["Scheme Code", "ISIN", "Scheme Name", "Plan", "Option", "Net Asset Value", "Date"]
+    if "frmdt" in request.url.params:
+        dates = weekdays(*(datetime.strptime(request.url.params[name], "%d-%b-%Y").date() for name in ("frmdt", "todt")))
+        columns = ["Scheme Code", "Scheme Name", "Plan", "Option", "ISIN", "Net Asset Value", "Date"]
+    lines = [";".join(columns)]
+    for category, codes in CATEGORIES.items():
+        lines += ["", f"Open Ended Schemes({category})", "", "Some Mutual Fund", ""]
+        for code in codes:
+            name, plan, option = FUNDS[code][0].split(" - ")
+            for day in (day for day in dates if day >= FIRST_DAY):
+                row = {"Scheme Code": str(code), "ISIN": "-", "Scheme Name": name, "Plan": plan, "Option": option,
+                       "Net Asset Value": f"{nav(code, day):.4f}", "Date": f"{day:%d-%b-%Y}"}
+                lines.append(";".join(row[column] for column in columns))
+    for price in ("N.A.", "10.0"):  # a fund that closed long ago: it stays in AMFI's list, with an old date
+        row = {"Scheme Code": "9", "Scheme Name": "Closed Fund", "Plan": "Direct Plan", "Option": "Growth",
+               "Net Asset Value": price, "Date": "02-Jul-2018" if len(dates) == 1 else f"{dates[-1]:%d-%b-%Y}"}
+        lines.append(";".join(row.get(column, "-") for column in columns))
+    return httpx.Response(200, text="\r\n".join(lines))
 
 
 def fake_service(request: httpx.Request) -> httpx.Response:
     """Behaves like mfapi.in. Prices grow a little every weekday for six years."""
+    if "amfiindia" in request.url.host:
+        return fake_amfi(request)
     if request.url.path == "/mf/search":
         words = request.url.params["q"].lower().split()
         return httpx.Response(200, json=[{"schemeCode": c, "schemeName": n} for c, (n, _) in FUNDS.items()
@@ -33,10 +71,9 @@ def fake_service(request: httpx.Request) -> httpx.Response:
     code = int(request.url.path.split("/")[-1])
     if code not in FUNDS:
         return httpx.Response(200, json={"meta": {}, "data": [], "status": "SUCCESS"})
-    name, daily = FUNDS[code]
-    days = [LAST_DAY - timedelta(days=n) for n in range(6 * 365) if (LAST_DAY - timedelta(days=n)).weekday() < 5]
-    prices = [{"date": d.strftime("%d-%m-%Y"), "nav": f"{100 * (1 + daily) ** (d - days[-1]).days:.4f}"} for d in days]
-    return httpx.Response(200, json={"meta": {"scheme_name": name, "scheme_category": "Equity"}, "data": prices})
+    days = weekdays(FIRST_DAY, LAST_DAY)
+    prices = [{"date": d.strftime("%d-%m-%Y"), "nav": f"{nav(code, d):.4f}"} for d in reversed(days)]
+    return httpx.Response(200, json={"meta": {"scheme_name": FUNDS[code][0], "scheme_category": "Equity"}, "data": prices})
 
 
 @pytest.fixture

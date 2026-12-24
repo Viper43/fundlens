@@ -11,6 +11,7 @@ from fundlens.agent import LIMIT_REACHED, FundLens, Reply, lookups
 EXAMPLES = [
     "What is the NAV of Parag Parikh Flexi Cap?",
     "Compare Parag Parikh Flexi Cap and HDFC Flexi Cap over 5 years",
+    "Top 5 performing small cap funds over 5 years",
     "Should I invest in small cap funds?",
 ]
 

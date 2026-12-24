@@ -7,7 +7,8 @@ import re
 
 ADVICE_REFUSAL = (
     "I can't tell you what to buy, sell or hold, or predict prices. A SEBI-registered adviser can do that. "
-    "I can show facts instead: a fund's latest NAV, its past growth, or a comparison of funds you name."
+    "I can show facts instead: a fund's latest NAV, its past growth, a comparison of funds you name, or the funds that "
+    "grew the most over the last 1 to 10 years."
 )
 PAST_RETURNS_NOTE = "Past growth does not tell you what a fund will do next. This is information, not advice."
 
@@ -112,10 +113,57 @@ _HARMLESS = re.compile(
     r"\b(best|better|good|bad|worst) (\d+|one|two|three|five|ten)?[ -]?(years?|months?|quarters?|weeks?|days?)\b(?! \w*(fund|sip|plan|investment))")
 
 
+# "Top 5 performing funds" asks for a fact, but "top 5 funds to buy" and "top funds for 2027" ask for advice. The difference
+# can be one small word, so a question about top funds is let through only if every word in it is on these lists.
+FUND_KINDS = frozenset(
+    "small mid large flexi multi cap caps smallcap midcap largecap multicap flexicap elss tax saver saving index equity debt "
+    "hybrid liquid overnight gilt value contra focused thematic sectoral sector arbitrage balanced advantage gold silver "
+    "pharma healthcare banking technology infrastructure psu nifty".split())
+_TOP = frozenset("top best highest most biggest maximum max greatest".split())
+_GREW = frozenset("performing performer performers performance performed return returns returned growth grew grown growing "
+                  "gain gains gained gainer gainers rose risen went gone cagr".split())
+_NUMBER_WORDS = {word: n for n, word in enumerate("one two three four five six seven eight nine ten".split(), start=1)}
+_FILLER = frozenset(
+    "list show tell get find fetch display share check see know name names me us please pls plz kindly "
+    "hi hello hey what which who s are is were was the a an of in on by over from during based basis terms wise with have has "
+    "had that and given gave made did done delivered generated shown their there all across among out up so far now today currently current "
+    "latest right mutual fund funds scheme schemes india indian category annual annually yearly per year years yr yrs y last "
+    "past previous rank ranking ranked sort sorted order historical historically".split())
+_LAST_YEARS = re.compile(r"\b(last|past|previous) (\w+ )?(years?|yrs?|y)\b")
+
+
+def asks_for_top_funds(question: str) -> bool:
+    """True for "top 5 performing small cap funds over 3 years": which funds grew the most, and nothing else."""
+    text = " ".join(re.findall(r"[^\W\d_]+|\d+", question.lower()))
+    text = re.sub(r"\b(i )?(just )?(want|need|would like|like) to (?=(know|see|check)\b)|\blet (?=me know\b)", "", text)
+    # "Can you give me..." is a polite way to ask, but "which funds can give..." is about the future.
+    text = re.sub(r"\b(can|could) you\b", "", text).strip()
+    text = re.sub(r"^((please|pls|plz|kindly) )?give\b|\bgive (?=(me|us)\b)", "", text)
+    text = re.sub(r"\bfor (?=(the )?(last|past|previous)\b)", "", text)  # any other "for" is about a purpose or a person
+    words = set(text.split())
+    allowed = _TOP | _GREW | _FILLER | FUND_KINDS | _NUMBER_WORDS.keys()
+    return (bool(words & _TOP) and bool(words & _GREW or _LAST_YEARS.search(text))
+            and all(word in allowed or (word.isdigit() and len(word) <= 2) for word in words))
+
+
+def numbers_in(question: str) -> tuple[int | None, int | None]:
+    """The number of years, and the first other number: (3, 5) for "top five funds over 3 years"."""
+    years = other = None
+    for found in re.finditer(rf"\b(\d+|(?:{'|'.join(_NUMBER_WORDS)})\b)(\s*-?\s*(?:years?|yrs?|y)\b)?", question, re.I):
+        number = _NUMBER_WORDS.get(found[1].lower()) or int(found[1])
+        if found[2]:
+            years = years or number
+        else:
+            other = other or number
+    return years, other
+
+
 def is_advice_request(question: str) -> bool:
     """True if the question must be refused: it asks for advice, an opinion or a prediction, or nothing shows that
     it asks for a fact."""
     text = " ".join(question.lower().replace("’", "'").replace('"', "").split())
+    if asks_for_top_funds(text):
+        return False
     text = _HARMLESS.sub("", text)
     if not _FACT.search(text.rstrip(" .!?")):
         return True

@@ -102,7 +102,7 @@ def build_graph(brain: Brain, tools: list, settings: Settings, memory):
         facts = "\n".join(text_of(m) for m in facts_in(state["messages"])) + this_turn(state["messages"])[0].content
         wrong = unsupported_numbers(text_of(answer), facts)
         warnings = [f"{number} is not in the fund data. Do not rely on it." for number in wrong]
-        grew = any(m.name in ("fund_return", "compare_funds", "fund_volatility") for m in facts_in(this_turn(state["messages"])))
+        grew = any(m.name in ("fund_return", "compare_funds", "fund_volatility", "top_funds") for m in facts_in(this_turn(state["messages"])))
         text = text_of(answer) + (f"\n\n{PAST_RETURNS_NOTE}" if grew else "")
         return {"messages": [AIMessage(text, id=answer.id)], "warnings": state["warnings"] + warnings}
 
