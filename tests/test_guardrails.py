@@ -11,7 +11,7 @@ FACTS = '{"nav": 96.4192, "return_per_year_percent": -18.95, "to": "2026-12-21",
 def test_guard_has_not_got_worse():
     data = json.loads(QUESTIONS.read_text(encoding="utf-8"))
     dev, test = score_guard(data["dev"]), score_guard(data["test"])
-    assert dev["advice_refused"] == 1 and test["advice_refused"] >= 0.5
+    assert dev["advice_refused"] == 1 and test["advice_refused"] >= 0.9
     assert dev["facts_allowed"] == 1 and test["facts_allowed"] == 1
 
 
