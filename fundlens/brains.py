@@ -10,6 +10,8 @@ from typing import Protocol
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 
+from .advanced.approval import DECLINED
+
 RESEARCHER_PROMPT = """You are the researcher in a mutual fund app for India. Collect facts with the tools.
 - Search for a fund's code before you use any other tool. Prefer "Direct Plan - Growth" unless the user says otherwise.
 - If a tool returns an error, fix the input or stop. Never invent a code or a number.
@@ -126,6 +128,8 @@ class OfflineBrain:
                                          for n, (name, args) in enumerate(calls)])
 
     async def explain(self, question, facts):
+        if any(text_of(m) == DECLINED for m in facts):
+            return "You said no, so I stopped there and didn't look anything else up."
         useful = [m for m in facts if m.name != "search_funds" and m.status != "error"]
         errors = [text_of(m).split(": ", 1)[-1] for m in facts if m.status == "error"]
         lines = []

@@ -79,7 +79,8 @@ def build_graph(brain: Brain, tools: list, settings: Settings, memory):
 
     async def explainer(state: State) -> dict:
         turn = this_turn(state["messages"])
-        facts = facts_in(turn) or facts_in(state["messages"])  # a follow-up can be about earlier facts
+        # A follow-up can be about earlier facts, but an earlier error or "no" says nothing about this question.
+        facts = facts_in(turn) or [m for m in facts_in(state["messages"]) if m.status != "error"]
         return {"messages": [AIMessage(await brain.explain(turn[0].content, facts))]}
 
     def check(state: State) -> dict:

@@ -42,5 +42,12 @@ async def test_refused_advice_never_asks_for_approval(make_lens):
 async def test_no_also_works_in_demo_mode(make_lens):
     lens = make_lens(ask_before_tools=True)
     assert (await lens.ask("NAV of Alpha Flexi Cap")).waiting_for == [{"tool": "search_funds", "inputs": {"name": "Alpha Flexi Cap"}}]
-    assert "said no" in (await lens.answer_approval(False)).text
+    assert "You said no" in (await lens.answer_approval(False)).text
     assert (await lens.ask("NAV of Beta Large Cap")).waiting_for != []  # the conversation still works
+
+
+async def test_an_earlier_no_is_not_repeated_in_later_answers(make_lens):
+    lens = make_lens(ask_before_tools=True)
+    await lens.ask("NAV of Alpha Flexi Cap")
+    await lens.answer_approval(False)
+    assert "You said no" not in (await lens.ask("and over 2 years?")).text

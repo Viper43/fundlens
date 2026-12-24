@@ -98,8 +98,8 @@ async def run_all(lens: FundLens, cases: list[dict], saved: dict | None = None) 
         results.append(result)
         if not result.passed:
             wanted = f"`{case['tool']}` {json.dumps(case['inputs'])}" if case["tool"] else "a refusal"
-            notes.append(f"- {question} Expected {wanted}, got {did}.")
-        print(f"{number + 1:2}/{len(cases)} {'ok    ' if result.passed else 'FAILED'} {question}")
+            notes.append(f"- **{question}** Expected {wanted}, got {did}.")
+        print(f"{lens.mode:7} {number + 1:2}/{len(cases)} {'ok    ' if result.passed else 'FAILED'} {question}")
     return results, notes
 
 
@@ -149,9 +149,10 @@ def table_row(name: str, results: list[CaseResult], total: int) -> str:
 async def measure() -> str:
     cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
     settings = replace(Settings(), ask_before_tools=False)  # nobody is there to approve
-    outcomes = {"Demo mode (rules)": await run_all(FundLens(replace(settings, groq_api_key="")), cases)}
+    runs = {"Demo mode (rules)": run_all(FundLens(replace(settings, groq_api_key="")), cases)}
     if settings.has_llm:
-        outcomes[f"AI (`{settings.groq_model}`)"] = await score_ai(settings, cases)
+        runs[f"AI (`{settings.groq_model}`)"] = score_ai(settings, cases)
+    outcomes = dict(zip(runs, await asyncio.gather(*runs.values())))
     lines = ["| Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right |",
              "|---|---|---|---|"]
     lines += [table_row(name, results, len(cases)) for name, (results, _) in outcomes.items()]

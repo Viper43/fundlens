@@ -83,11 +83,10 @@ if waiting:
     for call in st.session_state.chat[-1][1].waiting_for:
         st.markdown(f"**{call['tool']}** `{json.dumps(call['inputs'])}`")
     yes, no = st.columns(2)
-    if yes.button("Approve", type="primary", width="stretch"):
-        run(lens.answer_approval(True, st.session_state.conversation))
-        st.rerun()
-    if no.button("Decline", width="stretch"):
-        run(lens.answer_approval(False, st.session_state.conversation))
+    approved = yes.button("Approve", type="primary", width="stretch")
+    if approved or no.button("Decline", width="stretch"):
+        st.session_state.chat.pop()  # the next reply replaces "I need your OK", and lists every step
+        run(lens.answer_approval(approved, st.session_state.conversation))
         st.rerun()
 
 with st.sidebar:

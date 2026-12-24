@@ -11,7 +11,7 @@ Not tested yet: check each step as you go. You have used Azure App Service with 
 3. Under **Advanced settings**, choose Python 3.13 and add your key in **Secrets**:
    ```toml
    GROQ_API_KEY = "your key"
-   GROQ_MODEL = "openai/gpt-oss-120b"
+   GROQ_MODEL = "openai/gpt-oss-20b"
    ```
 
 Anyone with the link uses your free Groq limit, so leave the key out for a public demo. The app then runs in demo mode.

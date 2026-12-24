@@ -11,6 +11,9 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command, interrupt
 
 
+DECLINED = "Declined: the user said no."
+
+
 def ask_first(state: dict) -> Command[Literal["tools", "explainer"]]:
     """Pause, then go to "tools" if the user approves, or to "explainer" if not.
 
@@ -21,6 +24,6 @@ def ask_first(state: dict) -> Command[Literal["tools", "explainer"]]:
     if approved is True:  # anything else counts as no
         return Command(goto="tools")
     # An LLM rejects a conversation in which a tool call has no reply, so every call gets one.
-    declined = [ToolMessage("Declined: the user said no.", tool_call_id=call["id"], name=call["name"], status="error")
+    declined = [ToolMessage(DECLINED, tool_call_id=call["id"], name=call["name"], status="error")
                 for call in calls]
     return Command(goto="explainer", update={"messages": declined})

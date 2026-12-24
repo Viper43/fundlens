@@ -60,6 +60,7 @@ def test_summary():
 
 class FakeLens:
     """Gives back a list of outcomes: the steps for one question, or an error to raise."""
+    mode = "fake"
 
     def __init__(self, *outcomes):
         self.outcomes = list(outcomes)
