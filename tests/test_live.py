@@ -13,9 +13,11 @@ async def test_real_fund_through_the_real_mcp_server():
     assert not any(s.failed for s in reply.steps) and "₹" in reply.text
 
 
-def test_the_web_page_shows_the_answer_and_nothing_else():
+def test_the_web_page_shows_the_answer_and_nothing_else(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
+    # Demo mode, even with a key in .env: its wording is fixed, and it uses no AI calls.
+    monkeypatch.setattr("fundlens.agent.Settings", lambda: Settings(groq_api_key="", ask_before_tools=False))
     page = AppTest.from_file("../app.py", default_timeout=60).run()
     page.chat_input[0].set_value("Compare Parag Parikh Flexi Cap and HDFC Flexi Cap over 5 years").run()
     assert not page.exception

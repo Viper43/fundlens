@@ -71,6 +71,14 @@ for role, message in st.session_state.chat:
         else:
             show(message)
 
+if lens.mode == "ai" and st.session_state.chat:
+    last = st.session_state.chat[-1][1]
+    if isinstance(last, Reply) and not last.waiting_for and any(not step.failed for step in last.steps):
+        if st.button("Write a report"):
+            asked = next(message for role, message in reversed(st.session_state.chat) if role == "user")
+            run(lens.report(asked, last.steps))
+            st.rerun()
+
 if waiting:
     for call in st.session_state.chat[-1][1].waiting_for:
         st.markdown(f"**{call['tool']}** `{json.dumps(call['inputs'])}`")

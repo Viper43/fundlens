@@ -1,6 +1,6 @@
-"""Optional features. Tools listed in `extra_tools` are shared over MCP with the built-in ones."""
+"""Features added after the first version. Tools listed in `extra_tools` are shared over MCP with the built-in ones."""
+from .volatility import VolatilityTool
 
 
 def extra_tools(data) -> list:
-    # Task 1: return [VolatilityTool(data).fund_volatility]
-    return []
+    return [VolatilityTool(data).fund_volatility]

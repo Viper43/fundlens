@@ -1,8 +1,6 @@
-"""Task 2:  pytest -m task tests/advanced/test_task2_approval.py"""
+"""Asking the user before a tool runs."""
 import pytest
 from conftest import call
-
-pytestmark = pytest.mark.task
 
 ASK = "NAV of Alpha?"
 
@@ -39,3 +37,10 @@ async def test_every_round_of_tools_needs_its_own_yes(make_lens):
 
 async def test_refused_advice_never_asks_for_approval(make_lens):
     assert (await make_lens("unused", ask_before_tools=True).ask("Should I buy Alpha?")).waiting_for == []
+
+
+async def test_no_also_works_in_demo_mode(make_lens):
+    lens = make_lens(ask_before_tools=True)
+    assert (await lens.ask("NAV of Alpha Flexi Cap")).waiting_for == [{"tool": "search_funds", "inputs": {"name": "Alpha Flexi Cap"}}]
+    assert "said no" in (await lens.answer_approval(False)).text
+    assert (await lens.ask("NAV of Beta Large Cap")).waiting_for != []  # the conversation still works

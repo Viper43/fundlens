@@ -1,9 +1,8 @@
-"""Task 3:  pytest -m task tests/advanced/test_task3_report_writer.py"""
+"""Writing a report, checking it, and trying once more."""
 import pytest
+from conftest import call
 
 from fundlens.advanced.report_writer import REPORT_PROMPT, SECTIONS, find_problems, write_report
-
-pytestmark = pytest.mark.task
 
 FACTS = '{"fund": "Alpha", "return_per_year_percent": 12.96, "total_return_percent": 83.96}'
 GOOD = "## Summary\nAlpha grew.\n## The numbers\n| Alpha | 12.96% |\n## What this does not tell you\nThe future."
@@ -59,3 +58,17 @@ async def test_a_bad_second_try_is_returned_but_not_hidden():
     bad = GOOD.replace("12.96", "45.5")
     report = await write_report("How is Alpha?", FACTS, fake_llm(bad, bad))
     assert report.attempts == 2 and len(report.problems) == 1
+
+
+async def test_the_app_can_turn_a_reply_into_a_report(make_lens):
+    lens = make_lens(call("fund_return", code=1, years=3), "DONE", "It grew.", GOOD.replace("12.96%", "steadily"))
+    reply = await lens.ask("How much did Alpha grow in 3 years?")
+    report = await lens.report("How much did Alpha grow in 3 years?", reply.steps)
+    assert report.text.startswith("## Summary") and report.warnings == []
+    assert "Alpha Flexi Cap Fund" in lens.fake_model.seen[-1][-1].content
+
+
+async def test_a_report_needs_facts_and_a_model(make_lens):
+    for lens in (make_lens("unused"), make_lens()):
+        with pytest.raises(ValueError):
+            await lens.report("?", [])

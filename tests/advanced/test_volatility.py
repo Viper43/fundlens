@@ -1,4 +1,4 @@
-"""Task 1:  pytest -m task tests/advanced/test_task1_volatility.py"""
+"""How much a fund moves."""
 import math
 import statistics
 from datetime import date
@@ -8,8 +8,6 @@ import pytest
 from fundlens.advanced.volatility import VolatilityTool, month_ends, yearly_volatility
 from fundlens.fund_data import FundDataError, History, Price
 from fundlens.mcp_server import build_server
-
-pytestmark = pytest.mark.task
 
 
 def history(*points):
@@ -61,3 +59,14 @@ async def test_the_tool_is_shared_over_mcp_with_a_real_description(data):
     assert "fund_volatility" in tools
     description = tools["fund_volatility"].description
     assert "yourself" not in description and len(description) > 40
+
+
+def test_one_year_has_twelve_months_of_growth(data):
+    result = VolatilityTool(data).fund_volatility(1, 1)
+    assert len(month_ends(data.history(1), 1)) == 13
+    assert (result["from"], result["to"]) == ("2025-11-28", "2026-11-30")  # the last price is from 21 December 2026
+
+
+def test_a_young_fund_gives_a_clear_error(data):
+    with pytest.raises(FundDataError, match="does not have 7 full year"):
+        VolatilityTool(data).fund_volatility(1, 7)  # the test fund has six years of prices

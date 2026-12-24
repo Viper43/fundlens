@@ -2,16 +2,28 @@
 
 An answer can sound right after a wrong lookup, so the steps are scored, not the wording.
 
-    python -m fundlens.advanced.tool_choice      (works without a key: it scores the offline rules)
+    python -m fundlens.advanced.tool_choice
+
+Scores demo mode, then the AI if there is a key, and writes docs/tool-choice.md.
+The AI part needs about 40 calls, spaced out to stay under the free plan's limit for each minute. If the daily
+limit is reached, run it again later: it continues where it stopped. Delete .tool_choice_progress.json first if
+you changed the agent in between.
 """
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from groq import BadRequestError, RateLimitError
+from langchain_core.messages import AIMessage
+from langchain_core.rate_limiters import InMemoryRateLimiter
 
 from ..agent import FundLens, Step
-from ..config import ROOT
+from ..config import ROOT, Settings
 
 CASES = ROOT / "data" / "eval" / "tool_choice.json"
+REPORT = ROOT / "docs" / "tool-choice.md"
+PROGRESS = ROOT / ".tool_choice_progress.json"
+SECONDS_BETWEEN_CALLS = 12
 
 
 @dataclass(frozen=True)
@@ -25,44 +37,134 @@ class CaseResult:
         return self.right_tool and self.right_inputs
 
 
-def score_case(case: dict, steps: list[Step]) -> CaseResult:
-    """Compare what the agent did with what it should have done.
+def deciding_step(steps: list[Step]) -> Step | None:
+    """The step that produced the answer: the last one that worked and was more than a search for a fund's code."""
+    useful = [s for s in steps if s.tool != "search_funds" and not s.failed]
+    return useful[-1] if useful else None
 
-    `case` looks like {"question": ..., "tool": "fund_return", "inputs": {"code": 122639, "years": 3}}.
-    - Look at the last step that is not `search_funds` and did not fail: that one produced the answer.
-    - Right tool: its name equals case["tool"]. If `tool` is null, no such step may exist (for refusals).
-    - Right inputs: every expected input matches. Extra inputs don't matter. The order of `codes` doesn't matter.
-      When the tool is wrong, right_inputs is False. When `tool` is null and nothing ran, both are True.
+
+def score_case(case: dict, steps: list[Step]) -> CaseResult:
+    """Compare what the agent did with `case`: {"question": ..., "tool": "fund_return", "inputs": {"code": 1, "years": 3}}.
+
+    `tool` is null for a question that must be refused. Extra inputs and the order of `codes` don't matter.
     """
-    raise NotImplementedError("Task 4: see TASKS.md")
+    def same(expected, actual) -> bool:
+        if isinstance(expected, list) and isinstance(actual, list):
+            return sorted(expected) == sorted(actual)
+        return expected == actual
+
+    step = deciding_step(steps)
+    right_tool = (step.tool if step else None) == case["tool"]
+    inputs = step.inputs if step else {}
+    right_inputs = right_tool and all(same(value, inputs.get(name)) for name, value in case["inputs"].items())
+    return CaseResult(case["question"], right_tool, right_inputs)
 
 
 def summarise(results: list[CaseResult]) -> dict:
-    """{"tool_accuracy": 0.0-1.0, "input_accuracy": 0.0-1.0, "failed": [questions that did not pass]}
+    """Shares from 0.0 to 1.0. `input_accuracy` counts only the cases that had the right tool."""
+    right_tool = [r for r in results if r.right_tool]
+    return {
+        "tool_accuracy": len(right_tool) / len(results) if results else 0.0,
+        "input_accuracy": sum(r.right_inputs for r in right_tool) / len(right_tool) if right_tool else 0.0,
+        "failed": [r.question for r in results if not r.passed],
+    }
 
-    input_accuracy counts only the cases that had the right tool (0.0 if there are none).
+
+async def run_all(lens: FundLens, cases: list[dict], saved: dict | None = None) -> tuple[list[CaseResult], list[str]]:
+    """Ask every question. Returns the scores, and one line about each question that failed.
+
+    Stops early, with fewer results than cases, when the AI service says a limit was reached.
+    `saved` holds the finished questions of an earlier run, and new ones are added to it.
     """
-    raise NotImplementedError("Task 4: see TASKS.md")
-
-
-async def run_all() -> list[CaseResult]:
-    lens = FundLens()
-    cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
-    results = []
+    saved = {} if saved is None else saved
+    results, notes = [], []
     for number, case in enumerate(cases):
-        reply = await lens.ask(case["question"], conversation=f"case-{number}")
-        results.append(score_case(case, reply.steps))
-        if lens.mode == "ai":
-            await asyncio.sleep(3)  # stay under the free plan's limit
-    return results
+        question = case["question"]
+        if question not in saved:
+            did = "nothing"
+            try:
+                steps = (await lens.ask(question, conversation=f"case-{number}")).steps
+                result = score_case(case, steps)
+                if step := deciding_step(steps):
+                    did = f"`{step.tool}` {json.dumps(step.inputs)}"
+            except RateLimitError as error:
+                print(f"Stopped at question {number + 1}: {error}")
+                break
+            except BadRequestError:  # the AI asked for a tool in a form that Groq rejects: the agent failed this one
+                result, did = CaseResult(question, False, False), "an invalid tool call"
+            saved[question] = [result.right_tool, result.right_inputs, did]
+        right_tool, right_inputs, did = saved[question]
+        result = CaseResult(question, right_tool, right_inputs)
+        results.append(result)
+        if not result.passed:
+            wanted = f"`{case['tool']}` {json.dumps(case['inputs'])}" if case["tool"] else "a refusal"
+            notes.append(f"- {question} Expected {wanted}, got {did}.")
+        print(f"{number + 1:2}/{len(cases)} {'ok    ' if result.passed else 'FAILED'} {question}")
+    return results, notes
+
+
+class ResearcherOnly:
+    """Skips the explainer's call. It only writes the answer, which is not scored, and the daily limit is small."""
+
+    def __init__(self, model):
+        self._model = model
+
+    def bind_tools(self, tools):
+        return self._model.bind_tools(tools)
+
+    async def ainvoke(self, messages) -> AIMessage:
+        return AIMessage("")
+
+
+def ai_lens(settings: Settings) -> FundLens:
+    from langchain_groq import ChatGroq
+
+    pace = InMemoryRateLimiter(requests_per_second=1 / SECONDS_BETWEEN_CALLS)
+    return FundLens(settings, ResearcherOnly(ChatGroq(model=settings.groq_model, api_key=settings.groq_api_key,
+                                                      temperature=0, rate_limiter=pace)))
+
+
+async def score_ai(settings: Settings, cases: list[dict]) -> tuple[list[CaseResult], list[str]]:
+    """Like `run_all`, but keeps what is finished in a file until every question is done."""
+    progress = json.loads(PROGRESS.read_text(encoding="utf-8")) if PROGRESS.exists() else {}
+    saved = progress.setdefault(settings.groq_model, {})
+    try:
+        return await run_all(ai_lens(settings), cases, saved)
+    finally:
+        if len(saved) < len(cases):
+            PROGRESS.write_text(json.dumps(progress, indent=1), encoding="utf-8")
+        else:
+            PROGRESS.unlink(missing_ok=True)
+
+
+def table_row(name: str, results: list[CaseResult], total: int) -> str:
+    if len(results) < total:  # a score on fewer questions could not be compared
+        return f"| {name} | Not measured yet: a limit was reached after {len(results)} of {total} questions | | |"
+    summary = summarise(results)
+    passed = total - len(summary["failed"])
+    return (f"| {name} | **{passed} of {total} ({passed / total:.0%})** | {summary['tool_accuracy']:.0%} "
+            f"| {summary['input_accuracy']:.0%} |")
+
+
+async def measure() -> str:
+    cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+    settings = replace(Settings(), ask_before_tools=False)  # nobody is there to approve
+    outcomes = {"Demo mode (rules)": await run_all(FundLens(replace(settings, groq_api_key="")), cases)}
+    if settings.has_llm:
+        outcomes[f"AI (`{settings.groq_model}`)"] = await score_ai(settings, cases)
+    lines = ["| Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right |",
+             "|---|---|---|---|"]
+    lines += [table_row(name, results, len(cases)) for name, (results, _) in outcomes.items()]
+    for name, (_, notes) in outcomes.items():
+        lines += ["", f"## Failed: {name}", "", *notes] if notes else []
+    return "\n".join(lines)
 
 
 def main() -> None:
-    summary = summarise(asyncio.run(run_all()))
-    print(f"Right tool:   {summary['tool_accuracy']:.0%}")
-    print(f"Right inputs: {summary['input_accuracy']:.0%} (when the tool was right)")
-    for question in summary["failed"]:
-        print(f"- Failed: {question}")
+    report = asyncio.run(measure())
+    print("\n" + report)
+    REPORT.write_text("# Tool-choice results\n\nMade by `python -m fundlens.advanced.tool_choice`.\n\n" + report + "\n",
+                      encoding="utf-8")
 
 
 if __name__ == "__main__":

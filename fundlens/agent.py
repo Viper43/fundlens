@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_mcp_adapters.tools import load_mcp_tools
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -23,6 +23,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from .advanced.approval import ask_first
+from .advanced.report_writer import write_report
 from .brains import Brain, LLMBrain, OfflineBrain, text_of
 from .config import ROOT, Settings
 from .guardrails import ADVICE_REFUSAL, PAST_RETURNS_NOTE, is_advice_request, unsupported_numbers
@@ -86,7 +87,7 @@ def build_graph(brain: Brain, tools: list, settings: Settings, memory):
         facts = "\n".join(text_of(m) for m in facts_in(state["messages"])) + this_turn(state["messages"])[0].content
         wrong = unsupported_numbers(text_of(answer), facts)
         warnings = [f"{number} is not in the fund data. Do not rely on it." for number in wrong]
-        grew = any(m.name in ("fund_return", "compare_funds") for m in facts_in(this_turn(state["messages"])))
+        grew = any(m.name in ("fund_return", "compare_funds", "fund_volatility") for m in facts_in(this_turn(state["messages"])))
         text = text_of(answer) + (f"\n\n{PAST_RETURNS_NOTE}" if grew else "")
         return {"messages": [AIMessage(text, id=answer.id)], "warnings": state["warnings"] + warnings}
 
@@ -120,15 +121,20 @@ class FundLens:
         self.settings = settings or Settings()
         self._open_session = open_session
         self._memory = InMemorySaver()
-        self._model = model
-        if model is None and self.settings.has_llm:
-            from langchain_groq import ChatGroq
-
-            self._model = ChatGroq(model=self.settings.groq_model, api_key=self.settings.groq_api_key, temperature=0)
+        self._given_model = model
 
     @property
     def mode(self) -> str:
-        return "ai" if self._model else "offline"
+        return "ai" if self._given_model or self.settings.has_llm else "offline"
+
+    def _model(self):
+        """The web page runs each question in a new event loop, and a Groq connection can't move to another loop.
+        So every run gets its own client."""
+        if self._given_model:
+            return self._given_model
+        from langchain_groq import ChatGroq
+
+        return ChatGroq(model=self.settings.groq_model, api_key=self.settings.groq_api_key, temperature=0)
 
     async def ask(self, question: str, conversation: str = "default") -> Reply:
         question = question.strip()
@@ -140,11 +146,24 @@ class FundLens:
         """Continue after the user said yes or no to the tool calls in `Reply.waiting_for`."""
         return await self._run(Command(resume=approved), conversation)
 
+    async def report(self, question: str, steps: list[Step]) -> Reply:
+        """Turn the facts from an earlier reply into a one-page report. Needs an AI model."""
+        facts = "\n".join(f"{step.tool}: {step.result}" for step in steps if not step.failed)
+        if self.mode != "ai" or not facts:
+            raise ValueError("A report needs an AI model and at least one fact.")
+        model = self._model()
+
+        async def ask_llm(system: str, user: str) -> str:
+            return text_of(await model.ainvoke([SystemMessage(system), HumanMessage(user)])).strip()
+
+        report = await write_report(question, facts, ask_llm)
+        return Reply(report.markdown, self.mode, warnings=report.problems)
+
     async def _run(self, graph_input, conversation: str) -> Reply:
         config = {"configurable": {"thread_id": conversation}}
         async with self._open_session() as session:
             tools = await load_mcp_tools(session)
-            brain = LLMBrain(self._model, tools) if self._model else OfflineBrain()
+            brain = LLMBrain(self._model(), tools) if self.mode == "ai" else OfflineBrain()
             state = await build_graph(brain, tools, self.settings, self._memory).ainvoke(graph_input, config)
         turn = this_turn(state["messages"])
         results = {m.tool_call_id: m for m in facts_in(turn)}
