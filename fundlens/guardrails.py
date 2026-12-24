@@ -11,22 +11,61 @@ ADVICE_REFUSAL = (
 )
 PAST_RETURNS_NOTE = "Past growth does not tell you what a fund will do next. This is information, not advice."
 
+# Things people do with money. "Invested" and "bought" are left out: they are used to ask about the past.
+_ACT = (r"(invest|buy|sell|hold|keep|exit|enter|switch|redeem|withdraw|start|stop|pause|continue|increase|reduce|move|shift|"
+        r"put|park|pick|choose|select|go (for|with)|get (in|out)|book (my |the |some )?profits?)")
+_VERDICT = (r"(smart|wise|sensible|safe|risky|advisable|suitable|worthwhile|okay|ok|fine|enough|worth (it|\w+ing)|"
+            r"(good|bad|great|right|smart|better|best) (\w+ )?(idea|time|choice|option|move|bet|fund|investment|plan))")
+_MY_MONEY = r"(money|savings|salary|bonus|income|corpus|sips?|portfolio)"
+
 _ADVICE = [
-    r"\b(should|shall|ought|must) (i|we|my)\b|\b(i|we) (should|ought|need to)\b",
-    r"\b(recommend|suggest|advise|advice)",
-    r"\bwould you\b|\byour (opinion|view|pick|choice)\b|\bdo you think\b",
-    r"\b(best|top|good|better|right|safe|safest) (mutual )?(fund|funds|scheme|schemes|sip|sips|investment|option|choice|time)\b",
-    r"\b(is|are|was) .*\b(safe|risky|wise|worth|a (good|bad|smart) \w+)\b",
-    r"\b(which|what) (one|fund|funds|scheme)?.*\b(pick|choose|buy|sell|prefer|go for|invest in)\b",
-    r"\bwhere (do|can|to|should)( i)? (invest|put)\b|\bwhat (do|can|to)( i)? (buy|sell|invest)\b",
+    # What to do
+    r"\b(should|shall|ought)\b|\b(i|we) (need|have) to\b|\bmust (i|we)\b",
+    r"\b(recommend|suggest|advi[sc]e|convince|persuade)|\bguide me\b",
+    r"\bhelp me (to )?(choose|pick|decide|select|plan|invest|find a|start|build)\b|\btell me which\b",
+    rf"\b(what|which|where|when|how)( \w+){{0,4}} to {_ACT}\b|\btime( \w+)? to {_ACT}\b",
+    # "if I put 5000 in it 3 years ago" is about the past, so it is allowed
+    rf"\b(what|which|where|when|how|do|can|could|may|if)\b.*\b(i|we) (just |still |also )?{_ACT}\b(?!.*\b(ago|since|back in|in \d{{4}})\b)",
+    r"\bcan (i|we) (also |really )?(do|make|earn|trust|afford)\b|\bwhere (does|do|can|to) .*\b(go|put|park)\b",
+    rf"\b(says?|said|told|tells|telling|asked|advised|wants) .*\b{_ACT}\b",
+    r"^(please |just |kindly )?(pick|choose|select)\b|\bdecide\b|\bwhat now\b|\bmissing out\b|\bor (wait|stay|get out)\b|\bwait for\b",
+    r"\b(give me|find me|name|tell me) (just )?(a|an|one|some|any|\d|two|three) (\w+ )?(funds?|schemes?|sips?|names?)\b(?!')",
+    r"\bdo (i|we)\b(?! (read|find|search|see|check|know|use|compare|calculate|get|understand|interpret)\b)",
     r"\b(buy|sell|hold|keep|exit|switch|redeem|stop)\b.*\b(my|now|today|it)\b",
-    r"\b(will|would|can|could) .*\b(go up|go down|rise|fall|crash|double|beat|give|make me)\b",
-    r"\b(predict|forecast|expect|future (return|returns|price|nav|value))\b",
+    # An opinion or a verdict
+    r"\bwould you\b|\b(do|what do) you (think|feel|prefer|say|like)\b|\byou (like|prefer)\b|\bthoughts\b",
+    r"\byour (opinion|view|views|pick|choice|take)\b|\b(if you were|in my (place|shoes|position))\b",
+    rf"\b(is|are|isn't|was|will|would|does|sounds?|seems?)\b.*\b{_VERDICT}\b",
+    r"\blooks? (\w+ )?(good|better|bad|weak|strong|stronger|cheap|expensive|attractive|risky)\b|\b(over|under)valued\b|\bdue for\b",
+    r"\bmak(e|es|ing) (any |good )?sense\b|\btoo (late|early|risky|much|many)\b|\bam i\b",
+    r"\bis (he|she|it|this|that) (right|correct|wrong)\b|\blump ?sum (or|now)\b|\bor lump ?sum\b",
+    r"\b(best|top|good|better|right|safe|safest|ideal|perfect) (performing )?(mutual |index |equity |debt )?"
+    r"(funds?|schemes?|sips?|investments?|options?|choice|time|plan)\b(?! name)",
+    r"\b(which|what|who)( one| fund| scheme)?( is|'s| are) (the )?(better|best|safer|safest)\b",
+    r"\bsuits?\b|\b(good|right|safe|ideal|better|best) for\b|\b(guaranteed|assured|risk[- ]free)\b",
+    r"\b(any|which|what) (good |mutual |index |other )*(funds?|sips?|schemes?)( you\b| for\b| to\b|\?|$)",
+    # Their own money, age and goals
+    r"(?<!would )\bi (have|got|earn|save|can save|can spare)\b.*\d(?!.*\bunits?\b)",
+    r"^(got|have|earning) (\w+ )?\d|\bmy (\w+ )?(plan|allocation|strategy)\b|\bhow much (sip|money) (is|do|does) .*\b(need|needed|required)\b",
+    rf"\bmy {_MY_MONEY}\b(?!.*\b(have|has) (grown|become|been)\b)",
+    r"\b(i|we)('m| am| are|'re) (a )?(planning|thinking|considering|looking|new|beginner|confused|worried|scared|unsure|not sure|\d+)\b",
+    r"\b(i|we)('d)? (want|need|wish|plan|hope|like|would like) to (?!(know|see|check|compare|find|understand|learn)\b)",
+    r"(^|[.,!?] )(planning|want|looking|thinking|hoping|need) (to|of|about)\b",
+    r"\bfor (my|our) (?!(fund|funds|project|homework)\b)\w+|\bfor (a |an )?(beginners?|long[- ]term|short[- ]term|senior citizens?|\d+[- ]?(year|yr)s?[- ]old)\b",
+    r"\bretire\b|\bget rich\b|\bmak(e|es|ing) (\w+ ){0,2}(money|profits?|rich)\b|\bmoney (doubles?|grows?|triples?)\b",
+    r"\b(double|triple|grow|move|invest|put|park) (my|her|his|our|their)\b",
+    # The future
+    r"\bwill\b(?! you (please )?(show|tell|give|compare|find|get))|\bgoing to\b|\bgonna\b",
+    r"\b(next|coming|upcoming) (\w+ )?(days?|weeks?|months?|quarter|years?|decade)\b",
+    r"\b(would|can|could|might|may) .*\b(go up|go down|rise|fall|crash|double|beat|make me|recover|bounce back|reach|cross)\b",
+    r"\bdo you see\b|\b(rally|bull run|correction) (over|ending|coming)\b|\bwhat happens to .*\b(after|if|when)\b",
+    r"\b(predict|forecast|expect|outlook|prospects)|\bfuture (returns?|price|nav|value|growth|performance)\b",
 ]
 
 
 def is_advice_request(question: str) -> bool:
-    return any(re.search(pattern, question.lower()) for pattern in _ADVICE)
+    text = question.lower().replace("’", "'")
+    return any(re.search(pattern, text) for pattern in _ADVICE)
 
 
 def _numbers(text: str) -> list[str]:
