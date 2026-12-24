@@ -2,41 +2,62 @@
 
 An AI agent that answers questions about Indian mutual funds. It looks up live prices, does the maths in tested code, and shows every step it took. It gives facts, never investment advice.
 
-**Status:** in progress. Built with AI coding tools. The app below works; the unticked items in [What's next](#whats-next) are what I'm building now.
+Built with AI coding tools.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     Q[Question] --> G{Asking for advice?}
-    G -- yes --> X[Polite refusal]
+    G -- yes, or not clearly about facts --> X[Polite refusal]
     G -- no --> R[Researcher agent]
-    R <-- MCP --> T[Fund tools]
+    R --> H{Approval switched on?}
+    H -- no, or user says yes --> T[Fund tools over MCP]
+    H -- user says no --> E
     T <--> D[(Live fund prices)]
+    T -- results --> R
     R -- facts --> E[Explainer agent]
     E --> C[Check every number]
     C --> A[Answer and steps]
+    A -. on request .-> W[Report agent: write, check, fix once]
 ```
 
 | Part | Code | Choice |
 |---|---|---|
 | Workflow | [agent.py](fundlens/agent.py) | LangGraph, with a limit of 8 tool calls and memory for each conversation |
 | Two agents | [brains.py](fundlens/brains.py) | The researcher can use tools but doesn't write. The explainer writes but has no tools |
-| Tools | [tools.py](fundlens/tools.py) | Search, latest NAV, past growth, comparison |
+| Tools | [tools.py](fundlens/tools.py), [volatility.py](fundlens/advanced/volatility.py) | Search, latest NAV, past growth, comparison, and how much a fund's price swings |
 | MCP server | [mcp_server.py](fundlens/mcp_server.py) | The tools run as a separate program that other AI apps can use too |
 | Maths | [calculations.py](fundlens/calculations.py) | Plain Python. The LLM never calculates |
+| Human approval | [approval.py](fundlens/advanced/approval.py) | Optional: the agent pauses and shows each tool call until you say yes or no |
+| Reports | [report_writer.py](fundlens/advanced/report_writer.py) | A third agent writes one page. Code checks its headings and numbers, and sends mistakes back once. What is still wrong is shown as a warning |
 | Safety | [guardrails.py](fundlens/guardrails.py) | Refuses advice, and flags any number that isn't in the fund data |
 
 ## Results
 
-The advice guard, measured by [evaluate.py](fundlens/evaluate.py) ([full output](docs/results.md)):
+### Does it refuse to give advice?
+
+Measured by [evaluate.py](fundlens/evaluate.py) ([full output](docs/results.md)):
 
 | Questions | Advice requests refused | Factual questions let through |
 |---|---|---|
-| Used to write the rules (28) | 100% | 100% |
-| Written afterwards (24) | **50%** | 100% |
+| Used to write the rules (226 + 204) | 100% | 100% |
+| **Not seen while writing the rules (25 + 24)** | **100%** (25 of 25) | **88%** (21 of 24) |
 
-The second row is the honest one: fixed rules miss half of the wordings they haven't seen. So the rules are only the first layer. The explainer is also told never to advise, and no tool can rank funds by quality or predict. Measuring that second layer is still to do.
+It took three versions to get here. The first refused only 50% of unseen advice requests. The second refused 11 of 12, but a reviewer then got 21 of 30 plain requests past it, such as "Is SBI Small Cap good?". A list of advice wordings is never complete, so the third version also refuses any question that shows no sign of asking for a fact. The price is that it sometimes refuses a harmless question.
+
+The second and third versions were each measured once, on questions from an AI assistant that had not seen the rules. 25 is still a small test, and real people will find wordings that get through. So the rules are only the first layer: the explainer is also told never to advise, and no tool can rank funds by quality or predict. That second layer has not been measured.
+
+### Does it pick the right tool?
+
+Measured by [tool_choice.py](fundlens/advanced/tool_choice.py) on 12 questions with a known right answer, plus 2 that must be refused ([full output](docs/tool-choice.md)):
+
+| Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right | Advice refused |
+|---|---|---|---|---|
+| Demo mode (rules) | **6 of 12 (50%)** | 50% | 100% | 2 of 2 |
+| AI (`openai/gpt-oss-20b`) | Not measured yet: a limit was reached after 2 of 14 questions | | | |
+
+An answer can sound right after a wrong lookup, so this scores what the agent did, not what it wrote. None of the questions covers the volatility tool.
 
 ## Run it
 
@@ -46,10 +67,12 @@ python -m venv .venv
 .venv\Scripts\python -m streamlit run app.py
 ```
 
-It works without a key in demo mode, where simple rules choose the tools. To let an LLM choose, copy `.env.example` to `.env` and add a free [Groq key](https://console.groq.com/keys).
+It works without a key in demo mode, where simple rules choose the tools. To let an LLM choose, copy `.env.example` to `.env` and add a free [Groq key](https://console.groq.com/keys). Volatility questions and reports need the key.
 
+- Ask before every tool call: add `ASK_BEFORE_TOOLS=true` to `.env`
 - Web API: `.venv\Scripts\python -m uvicorn fundlens.api:app`, then open http://localhost:8000/docs
 - Tests: `.venv\Scripts\python -m pytest` (fast, no internet) and `pytest -m live` (real prices and MCP server)
+- Measure again: `.venv\Scripts\python -m fundlens.evaluate` and `.venv\Scripts\python -m fundlens.advanced.tool_choice`
 
 **Use the tools from another AI app.** Add this to its MCP settings, with your own folder path:
 
@@ -65,16 +88,11 @@ It works without a key in demo mode, where simple rules choose the tools. To let
 }
 ```
 
-## What's next
-
-- [ ] A volatility tool
-- [ ] Ask the user before using tools
-- [ ] A report-writing agent whose work is checked
-- [ ] Measure how often the agent picks the right tool
-
 ## Limits
 
 - Prices come from [mfapi.in](https://www.mfapi.in/), a free service that can be slow or down.
 - Memory is lost when the app restarts.
 - Demo mode understands only simple questions.
+- The advice check refuses a harmless question now and then. Asking it more simply usually helps.
+- The number check can't tell whether a real number was used in the wrong place.
 - Past growth says nothing certain about the future. This is information, not investment advice.
