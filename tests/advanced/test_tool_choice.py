@@ -46,10 +46,12 @@ def test_a_failed_try_is_ignored_when_a_later_one_works():
     assert outcome(CASE, step("fund_return", code=1, years=3), step("latest_nav", failed=True, code=1)) == (True, True)
 
 
-def test_order_of_codes_does_not_matter():
+def test_a_comparison_is_scored_by_the_funds_it_found():
     case = {"question": "?", "tool": "compare_funds", "inputs": {"codes": [1, 3], "years": 5}}
-    assert outcome(case, step("compare_funds", codes=[3, 1], years=5)) == (True, True)
-    assert outcome(case, step("compare_funds", codes=[3, 2], years=5)) == (True, False)
+    for codes, years, right in ((3, 1), 5, True), ((3, 2), 5, False), ((3, 1), 2, False):
+        result = "\n".join(f'{{"fund": "Some fund", "code": {code}}}' for code in codes)
+        used = Step("compare_funds", {"names": ["a", "b"], "years": years}, result, False)
+        assert outcome(case, used) == (True, right)
 
 
 def test_refusals():

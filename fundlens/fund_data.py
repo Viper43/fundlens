@@ -54,6 +54,7 @@ class FundData:
         self._client = client or httpx.Client(base_url=base_url or Settings().data_url, timeout=20)
         self.search = lru_cache(maxsize=128)(self._search)
         self.history = lru_cache(maxsize=64)(self._history)  # the same fund is downloaded once per run
+        self.every_fund = lru_cache(maxsize=2)(self._every_fund)
 
     def _get(self, path: str, read=httpx.Response.json, **params):
         try:
@@ -76,7 +77,7 @@ class FundData:
         meta = body["meta"]
         return History(code, meta["scheme_name"], meta.get("scheme_category") or "Unknown", prices)
 
-    def every_fund(self, first: date | None = None, last: date | None = None) -> list[Listed]:
+    def _every_fund(self, first: date | None = None, last: date | None = None) -> list[Listed]:
         """The newest price of every fund or, with dates, all their prices from `first` to `last`."""
         if first is None:
             return self._get(f"{AMFI}/spages/NAVAll.txt", _read_amfi)

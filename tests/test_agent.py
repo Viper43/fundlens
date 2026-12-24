@@ -21,7 +21,8 @@ async def test_offline_compare_and_follow_up_use_memory(make_lens):
     lens = make_lens()
     await lens.ask("Compare Alpha Flexi Cap and Beta Large Cap over 5 years", "chat")
     reply = await lens.ask("and over 2 years?", "chat")
-    assert [(s.tool, s.inputs) for s in reply.steps] == [("compare_funds", {"codes": [1, 3], "years": 2})]
+    assert [(s.tool, s.inputs) for s in reply.steps] == [("compare_funds", {"names": ["Alpha Flexi Cap", "Beta Large Cap"], "years": 2})]
+    assert "Alpha" in reply.text and "over 2 years" in reply.text
 
 
 async def test_conversations_do_not_share_memory(make_lens):

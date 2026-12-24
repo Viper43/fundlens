@@ -1,7 +1,7 @@
 """The maths. Plain Python, so it can be tested exactly. The LLM never calculates anything."""
 from datetime import date, timedelta
 
-from .fund_data import FundDataError, History, Price
+from .fund_data import FundDataError, History, Listed, Price
 
 MAX_GAP = timedelta(days=10)  # markets close for weekends and holidays, never for longer than this
 MAX_ONE_DAY_MOVE = 5  # times. Real moves stay far below it: the largest found was 2.1, when a debt fund got lost money back
@@ -16,6 +16,12 @@ def years_before(day: date, years: int) -> date:
         return day.replace(year=day.year - years)
     except ValueError:  # 29 February
         return day.replace(year=day.year - years, day=28)
+
+
+def open_funds(listed: list[Listed]) -> list[Listed]:
+    """Closed and merged funds stay in AMFI's list with their last price, so leave out the old prices."""
+    newest = max(fund.price.day for fund in listed)
+    return [fund for fund in listed if newest - fund.price.day <= MAX_GAP]
 
 
 def price_on(prices: list[Price], day: date) -> Price:

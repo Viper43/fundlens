@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from conftest import call
 
-from fundlens.advanced.top_funds import TopFundsTool, is_kind
+from fundlens.advanced.top_funds import TopFundsTool, direct_growth, full_name, is_kind
 from fundlens.advanced.volatility import VolatilityTool
 from fundlens.fund_data import FundDataError, Listed, Price
 from fundlens.guardrails import ADVICE_REFUSAL, PAST_RETURNS_NOTE, asks_for_top_funds
@@ -23,6 +23,18 @@ def test_ranks_direct_growth_funds_and_leaves_out_one_whose_units_changed(top_fu
     result = top_funds(years=3)
     assert [f["code"] for f in result["funds"]] == [1, 3]  # not the regular plan, the IDCW option, or fund 5
     assert result["compared"] == 3 and result["funds"][1]["category"] == "Large Cap Fund"
+
+
+def test_a_fund_whose_plans_are_not_named_is_its_highest_price():
+    def fund(code, nav, name="Alpha", plan="", option=""):
+        return Listed(code, name, plan, option, True, "Equity Scheme - Mid Cap Fund", Price(date(2026, 12, 21), nav))
+
+    unnamed = [fund(1, 49), fund(2, 120), fund(3, 104)]
+    beta = [fund(4, 10, "Beta", "Direct Plan", "Growth"), fund(5, 90, "Beta")]
+    etf = [fund(6, 500, "Gamma ETF")]
+    chosen = direct_growth(unnamed + beta + etf)
+    assert [f.code for f in chosen] == [2, 4]
+    assert full_name(chosen[0]) == "Alpha (AMFI doesn't name the plan)" and full_name(chosen[1]) == "Beta - Direct Plan - Growth"
 
 
 def test_the_numbers_are_the_same_as_for_a_single_fund(top_funds, data):

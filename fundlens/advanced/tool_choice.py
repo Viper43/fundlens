@@ -14,6 +14,7 @@ nothing about how well the AI picks tools.
 """
 import asyncio
 import json
+import re
 from dataclasses import dataclass, replace
 
 from groq import BadRequestError, RateLimitError
@@ -48,8 +49,9 @@ def deciding_step(steps: list[Step]) -> Step | None:
 def score_case(case: dict, steps: list[Step]) -> CaseResult:
     """Compare what the agent did with `case`: {"question": ..., "tool": "fund_return", "inputs": {"code": 1, "years": 3}}.
 
-    `tool` is null for a question that must be refused, so any step at all is wrong. Extra inputs and the order of
-    `codes` don't matter.
+    `tool` is null for a question that must be refused, so any step at all is wrong. Extra inputs don't matter.
+    A comparison is asked for by name, which can be written in many ways. So its `codes`, in any order, are compared with
+    the funds it found.
     """
     if case["tool"] is None:
         return CaseResult(case["question"], not steps, not steps)
@@ -61,7 +63,8 @@ def score_case(case: dict, steps: list[Step]) -> CaseResult:
 
     step = deciding_step(steps)
     right_tool = step is not None and step.tool == case["tool"]
-    right_inputs = right_tool and all(same(value, step.inputs.get(name)) for name, value in case["inputs"].items())
+    actual = step.inputs | {"codes": [int(code) for code in re.findall(r'"code": ?(\d+)', step.result)]} if step else {}
+    right_inputs = right_tool and all(same(value, actual.get(name)) for name, value in case["inputs"].items())
     return CaseResult(case["question"], right_tool, right_inputs)
 
 

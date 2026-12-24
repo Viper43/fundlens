@@ -60,9 +60,11 @@ Measured by [tool_choice.py](fundlens/advanced/tool_choice.py) on 12 questions w
 | Demo mode (rules) | **6 of 12 (50%)** | 50% | 100% | 2 of 2 |
 | AI (`openai/gpt-oss-20b`) | **8 of 12 (67%)** | 75% | 89% | 2 of 2 |
 
-**The AI got all 8 questions about one fund right, and all 4 comparisons wrong.** Once it used no tool. Once it ended with the tool for a single fund. Once its tool call had a form that Groq rejects. And once it compared the wrong fund: a search for "ICICI Prudential Large Cap" lists the Large & Mid Cap fund first, and it took that one. The rules got 4 of the 8 and 2 of the 4.
+**The AI got all 8 questions about one fund right, and all 4 comparisons wrong.** Once it used no tool. Once it ended with the tool for a single fund. Once its tool call had a form that Groq rejects. And once it compared the wrong fund: a search for "ICICI Prudential Large Cap" listed the Large & Mid Cap fund first, and it took that one. The rules got 4 of the 8 and 2 of the 4.
 
 With only 12 questions, 8 against 6 doesn't prove that the AI is better. It was measured once, just before the top-funds tool was added.
+
+**These scores are for the version before the fix.** Since then, a comparison is a single call with the names of the funds, and search lists the closest name first. Demo mode still gets 6 of 12. The AI has not been measured again. These questions helped to find the problems, so a fair new score needs new questions.
 
 An answer can sound right after a wrong lookup, so this scores what the agent did, not what it wrote. None of the questions covers the volatility or top-funds tools.
 
@@ -99,6 +101,7 @@ It works without a key in demo mode, where simple rules choose the tools. To let
 
 - Prices come from [mfapi.in](https://www.mfapi.in/), a free service that can be slow or down. Lists of top funds use [AMFI's own files](https://www.amfiindia.com/), which can be a day newer.
 - A list of top funds takes about 8 seconds. It covers direct growth plans that still exist, so funds that did badly and were closed or merged are missing, and the whole group looks better than it was.
+- AMFI doesn't name the plan of about 30 funds, such as Motilal Oswal Midcap. For these the app takes the plan with the highest price, because commissions and payouts only lower it. On funds with a named plan, this picks the right one 9 times out of 10.
 - A few funds changed the size of their units, for example ten old units for one new one. The app detects this and doesn't show it as growth.
 - Memory is lost when the app restarts.
 - Demo mode understands only simple questions.
