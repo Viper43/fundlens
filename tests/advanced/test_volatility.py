@@ -50,8 +50,9 @@ def test_tool_result(data):
 
 
 def test_years_must_be_1_to_10(data):
-    with pytest.raises(FundDataError):
-        VolatilityTool(data).fund_volatility(1, 11)
+    for years in (0, 11):
+        with pytest.raises(FundDataError, match="between 1 and 10 years"):
+            VolatilityTool(data).fund_volatility(1, years)
 
 
 async def test_the_tool_is_shared_over_mcp_with_a_real_description(data):

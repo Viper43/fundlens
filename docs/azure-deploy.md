@@ -1,6 +1,6 @@
 # Put it online
 
-Not tested yet: check each step as you go. You have used Azure App Service with GitHub Actions before, and this follows the same path.
+Not tested yet: check each step as you go.
 
 **Before you start:** push the project to GitHub and check that `.env` is *not* in the repository.
 
@@ -16,7 +16,7 @@ Not tested yet: check each step as you go. You have used Azure App Service with 
 
 Anyone with the link uses your free Groq limit, so leave the key out for a public demo. The app then runs in demo mode.
 
-## Option B: Azure App Service (better for your CV)
+## Option B: Azure App Service
 
 1. In the Azure portal, create a **Web App**: Publish = Code, Runtime = Python 3.13, OS = Linux. Check the price of the plan before you confirm. The free plan (F1) has a daily limit on running time.
 2. **Settings > Environment variables:** add `GROQ_API_KEY`, `GROQ_MODEL`, and `SCM_DO_BUILD_DURING_DEPLOYMENT` = `true`.

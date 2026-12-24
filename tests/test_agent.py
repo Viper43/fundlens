@@ -1,7 +1,9 @@
 import pytest
-from conftest import call
+from conftest import call, groq_error
+from groq import RateLimitError
 from langchain_core.messages import ToolMessage
 
+import fundlens.agent
 from fundlens.guardrails import ADVICE_REFUSAL, PAST_RETURNS_NOTE
 
 ASK = "How much did Alpha Flexi Cap grow in 3 years?"
@@ -64,3 +66,26 @@ async def test_an_agent_that_never_stops_is_stopped(make_lens):
 async def test_empty_question(make_lens):
     with pytest.raises(ValueError):
         await make_lens().ask("  ")
+
+
+async def test_a_groq_error_reaches_the_caller_unwrapped(make_lens):
+    lens = make_lens(groq_error(RateLimitError, 429), "DONE", "Nothing found.")
+    with pytest.raises(RateLimitError):
+        await lens.ask("NAV of Alpha?")
+    assert (await lens.ask("NAV of Alpha?")).text == "Nothing found."  # the conversation still works
+
+
+async def test_the_mcp_server_does_not_get_the_groq_key(monkeypatch):
+    started = []
+
+    def fake_client(server):
+        started.append(server)
+        raise ConnectionError
+
+    monkeypatch.setenv("GROQ_API_KEY", "a-test-value")
+    monkeypatch.setenv("FUND_DATA_URL", "https://test")
+    monkeypatch.setattr(fundlens.agent, "stdio_client", fake_client)
+    with pytest.raises(ConnectionError):
+        async with fundlens.agent.local_mcp_session():
+            pass
+    assert started[0].env == {"PYTHON_DOTENV_DISABLED": "1", "FUND_DATA_URL": "https://test"}

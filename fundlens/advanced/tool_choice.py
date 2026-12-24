@@ -8,6 +8,9 @@ Scores demo mode, then the AI if there is a key, and writes docs/tool-choice.md.
 The AI part needs about 40 calls, spaced out to stay under the free plan's limit for each minute. If the daily
 limit is reached, run it again later: it continues where it stopped. Delete .tool_choice_progress.json first if
 you changed the agent in between.
+
+Questions that must be refused are counted separately. The advice rules refuse them before any AI call, so they say
+nothing about how well the AI picks tools.
 """
 import asyncio
 import json
@@ -17,7 +20,7 @@ from groq import BadRequestError, RateLimitError
 from langchain_core.messages import AIMessage
 from langchain_core.rate_limiters import InMemoryRateLimiter
 
-from ..agent import FundLens, Step
+from ..agent import FundLens, Step, lookups
 from ..config import ROOT, Settings
 
 CASES = ROOT / "data" / "eval" / "tool_choice.json"
@@ -38,25 +41,27 @@ class CaseResult:
 
 
 def deciding_step(steps: list[Step]) -> Step | None:
-    """The step that produced the answer: the last one that worked and was more than a search for a fund's code."""
-    useful = [s for s in steps if s.tool != "search_funds" and not s.failed]
-    return useful[-1] if useful else None
+    """The step that produced the answer: the last one that found a fact."""
+    return (lookups(steps) or [None])[-1]
 
 
 def score_case(case: dict, steps: list[Step]) -> CaseResult:
     """Compare what the agent did with `case`: {"question": ..., "tool": "fund_return", "inputs": {"code": 1, "years": 3}}.
 
-    `tool` is null for a question that must be refused. Extra inputs and the order of `codes` don't matter.
+    `tool` is null for a question that must be refused, so any step at all is wrong. Extra inputs and the order of
+    `codes` don't matter.
     """
+    if case["tool"] is None:
+        return CaseResult(case["question"], not steps, not steps)
+
     def same(expected, actual) -> bool:
         if isinstance(expected, list) and isinstance(actual, list):
             return sorted(expected) == sorted(actual)
         return expected == actual
 
     step = deciding_step(steps)
-    right_tool = (step.tool if step else None) == case["tool"]
-    inputs = step.inputs if step else {}
-    right_inputs = right_tool and all(same(value, inputs.get(name)) for name, value in case["inputs"].items())
+    right_tool = step is not None and step.tool == case["tool"]
+    right_inputs = right_tool and all(same(value, step.inputs.get(name)) for name, value in case["inputs"].items())
     return CaseResult(case["question"], right_tool, right_inputs)
 
 
@@ -74,26 +79,29 @@ async def run_all(lens: FundLens, cases: list[dict], saved: dict | None = None) 
     """Ask every question. Returns the scores, and one line about each question that failed.
 
     Stops early, with fewer results than cases, when the AI service says a limit was reached.
-    `saved` holds the finished questions of an earlier run, and new ones are added to it.
+    `saved` holds the finished questions of an earlier run, and new ones are added to it. A question whose expected
+    answer was changed since then is asked again.
     """
     saved = {} if saved is None else saved
     results, notes = [], []
     for number, case in enumerate(cases):
-        question = case["question"]
-        if question not in saved:
+        question, key = case["question"], json.dumps(case, sort_keys=True)
+        if key not in saved:
             did = "nothing"
             try:
                 steps = (await lens.ask(question, conversation=f"case-{number}")).steps
                 result = score_case(case, steps)
-                if step := deciding_step(steps):
-                    did = f"`{step.tool}` {json.dumps(step.inputs)}"
+                if step := deciding_step(steps) or (steps[-1] if steps else None):
+                    did = f"`{step.tool}` {json.dumps(step.inputs)}" + (" (failed)" if step.failed else "")
             except RateLimitError as error:
                 print(f"Stopped at question {number + 1}: {error}")
                 break
-            except BadRequestError:  # the AI asked for a tool in a form that Groq rejects: the agent failed this one
-                result, did = CaseResult(question, False, False), "an invalid tool call"
-            saved[question] = [result.right_tool, result.right_inputs, did]
-        right_tool, right_inputs, did = saved[question]
+            except BadRequestError as error:
+                if "tool_use_failed" not in str(error):  # our own mistake, such as a wrong model name
+                    raise
+                result, did = CaseResult(question, False, False), "a tool call in a form that Groq rejects"
+            saved[key] = [result.right_tool, result.right_inputs, did]
+        right_tool, right_inputs, did = saved[key]
         result = CaseResult(question, right_tool, right_inputs)
         results.append(result)
         if not result.passed:
@@ -131,19 +139,23 @@ async def score_ai(settings: Settings, cases: list[dict]) -> tuple[list[CaseResu
     try:
         return await run_all(ai_lens(settings), cases, saved)
     finally:
-        if len(saved) < len(cases):
+        if all(json.dumps(case, sort_keys=True) in saved for case in cases):
+            del progress[settings.groq_model]
+        if progress:
             PROGRESS.write_text(json.dumps(progress, indent=1), encoding="utf-8")
         else:
             PROGRESS.unlink(missing_ok=True)
 
 
-def table_row(name: str, results: list[CaseResult], total: int) -> str:
-    if len(results) < total:  # a score on fewer questions could not be compared
-        return f"| {name} | Not measured yet: a limit was reached after {len(results)} of {total} questions | | |"
-    summary = summarise(results)
-    passed = total - len(summary["failed"])
-    return (f"| {name} | **{passed} of {total} ({passed / total:.0%})** | {summary['tool_accuracy']:.0%} "
-            f"| {summary['input_accuracy']:.0%} |")
+def table_row(name: str, results: list[CaseResult], cases: list[dict]) -> str:
+    if len(results) < len(cases):  # a score on fewer questions could not be compared
+        return f"| {name} | Not measured yet: a limit was reached after {len(results)} of {len(cases)} questions | | | |"
+    lookup = summarise([result for result, case in zip(results, cases) if case["tool"]])
+    refusals = [result.passed for result, case in zip(results, cases) if not case["tool"]]
+    total = len(results) - len(refusals)
+    passed = total - len(lookup["failed"])
+    return (f"| {name} | **{passed} of {total} ({passed / total:.0%})** | {lookup['tool_accuracy']:.0%} "
+            f"| {lookup['input_accuracy']:.0%} | {sum(refusals)} of {len(refusals)} |")
 
 
 async def measure() -> str:
@@ -153,9 +165,9 @@ async def measure() -> str:
     if settings.has_llm:
         runs[f"AI (`{settings.groq_model}`)"] = score_ai(settings, cases)
     outcomes = dict(zip(runs, await asyncio.gather(*runs.values())))
-    lines = ["| Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right |",
-             "|---|---|---|---|"]
-    lines += [table_row(name, results, len(cases)) for name, (results, _) in outcomes.items()]
+    lines = ["| Who picks the tools | Right tool and inputs | Right tool | Right inputs, when the tool was right | Advice refused |",
+             "|---|---|---|---|---|"]
+    lines += [table_row(name, results, cases) for name, (results, _) in outcomes.items()]
     for name, (_, notes) in outcomes.items():
         lines += ["", f"## Failed: {name}", "", *notes] if notes else []
     return "\n".join(lines)

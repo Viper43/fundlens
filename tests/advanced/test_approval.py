@@ -1,6 +1,9 @@
 """Asking the user before a tool runs."""
 import pytest
 from conftest import call
+from langchain_core.messages import ToolMessage
+
+from fundlens.agent import NothingToApprove
 
 ASK = "NAV of Alpha?"
 
@@ -51,3 +54,27 @@ async def test_an_earlier_no_is_not_repeated_in_later_answers(make_lens):
     await lens.ask("NAV of Alpha Flexi Cap")
     await lens.answer_approval(False)
     assert "You said no" not in (await lens.ask("and over 2 years?")).text
+
+
+@pytest.mark.parametrize("answer", ["no", "yes", 1])
+async def test_only_true_counts_as_yes(make_lens, answer):
+    lens = make_lens(call("latest_nav", code=1), "I did not look it up.", ask_before_tools=True)
+    await lens.ask(ASK)
+    assert (await lens.answer_approval(answer)).steps[0].failed
+
+
+async def test_a_new_question_instead_of_an_answer_skips_the_waiting_tools(make_lens):
+    lens = make_lens(call("latest_nav", code=1), "DONE", "Something else.", ask_before_tools=True)
+    await lens.ask(ASK)
+    reply = await lens.ask("What is a NAV?")
+    assert reply.text == "Something else." and reply.steps == []
+    sent = lens.fake_model.seen[1]
+    asked = [c["id"] for m in sent for c in getattr(m, "tool_calls", [])]
+    assert asked == [m.tool_call_id for m in sent if isinstance(m, ToolMessage)] != []  # an LLM insists on this
+    with pytest.raises(NothingToApprove):
+        await lens.answer_approval(True)
+
+
+async def test_an_answer_when_nothing_is_waiting(make_lens):
+    with pytest.raises(NothingToApprove):
+        await make_lens(ask_before_tools=True).answer_approval(True)

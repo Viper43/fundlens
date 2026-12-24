@@ -68,23 +68,30 @@ def is_advice_request(question: str) -> bool:
     return any(re.search(pattern, text) for pattern in _ADVICE)
 
 
-def _numbers(text: str) -> list[str]:
-    return re.findall(r"\d[\d,]*(?:\.\d+)?", text)
+_NUMBER = re.compile(r"(?P<rupees>(?:₹|\brs\.?|\binr)\s*)?(?P<number>\d[\d,]*(?:\.\d+)?)(?P<percent>\s*(?:%|per ?cent))?", re.I)
+_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def _values(facts: str) -> list[float]:
+    return [float(match["number"].replace(",", "")) for match in _NUMBER.finditer(facts)]
 
 
 def unsupported_numbers(answer: str, facts: str) -> list[str]:
     """Numbers in the answer that are not in the facts, even after rounding.
 
-    Whole numbers up to 31 are skipped: they are days, list positions or "3 years".
+    Whole numbers up to 31 are days, list positions or "3 years", so they are skipped. Percentages and amounts in
+    rupees are always checked, and a date in the facts doesn't count for them: "12%" is not right because of December.
     """
-    known = [float(n.replace(",", "")) for n in _numbers(facts)]
+    known, without_dates = _values(facts), _values(_DATE.sub(" ", facts))
     wrong = []
-    for text in _numbers(answer):
-        text = text.rstrip(",")
+    for match in _NUMBER.finditer(answer):
+        text = match["number"].rstrip(",")
         value = float(text.replace(",", ""))
         decimals = len(text.partition(".")[2])
-        if decimals == 0 and value <= 31:
+        is_amount = match["rupees"] or match["percent"]
+        if decimals == 0 and value <= 31 and not is_amount:
             continue
-        if not any(abs(round(k, decimals) - value) < 1e-9 for k in known) and text not in wrong:
+        allowed = without_dates if is_amount else known
+        if not any(abs(round(k, decimals) - value) < 1e-9 for k in allowed) and text not in wrong:
             wrong.append(text)
     return wrong

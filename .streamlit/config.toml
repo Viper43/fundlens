@@ -1,0 +1,3 @@
+[runner]
+# Finish the current run before starting the next one. Otherwise a click while the agent works throws its answer away.
+fastReruns = false

@@ -23,3 +23,9 @@ def test_numbers_from_the_facts_are_fine_even_rounded(answer):
 
 def test_invented_numbers_are_caught_once_each():
     assert unsupported_numbers("It made 42.5%, yes 42.5%, since 2019.", FACTS) == ["42.5", "2019"]
+
+
+@pytest.mark.parametrize("answer", ["It grew 12% a year.", "It grew 12 percent.", "It grew 12 per cent.", "It costs ₹12.",
+                                    "It costs Rs. 12.", "It costs INR 12."])
+def test_small_whole_numbers_are_checked_when_they_are_a_percentage_or_an_amount(answer):
+    assert unsupported_numbers(answer, FACTS) == ["12"]

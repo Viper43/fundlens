@@ -45,7 +45,7 @@ def data():
 
 
 class FakeModel:
-    """Plays back a list of replies and remembers what it was sent."""
+    """Plays back a list of replies, or raises the ones that are errors, and remembers what it was sent."""
 
     def __init__(self, *replies):
         self.replies, self.seen = list(replies), []
@@ -57,7 +57,13 @@ class FakeModel:
     async def ainvoke(self, messages):
         self.seen.append(messages)
         reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
         return AIMessage(reply) if isinstance(reply, str) else reply
+
+
+def groq_error(kind, status, text="no"):
+    return kind(text, response=httpx.Response(status, request=httpx.Request("POST", "https://test")), body=None)
 
 
 def call(name, /, **args):

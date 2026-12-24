@@ -29,6 +29,10 @@ from .config import ROOT, Settings
 from .guardrails import ADVICE_REFUSAL, PAST_RETURNS_NOTE, is_advice_request, unsupported_numbers
 
 
+# Groq's own message names the account, so show this one instead.
+LIMIT_REACHED = "The free limit of the AI service was reached. Wait a few minutes, then try again."
+
+
 class State(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]  # the whole conversation: this is the memory
     warnings: list[str]
@@ -49,6 +53,16 @@ class Reply:
     steps: list[Step] = field(default_factory=list)       # what the agent did, in order
     warnings: list[str] = field(default_factory=list)
     waiting_for: list[dict] = field(default_factory=list)  # tool calls that need the user's OK
+    conversation: str = ""
+
+
+class NothingToApprove(ValueError):
+    """The user said yes or no, but no tool call was waiting for an answer."""
+
+
+def lookups(steps: list[Step]) -> list[Step]:
+    """The steps that found a fact: they worked, and were more than a search for a fund's code."""
+    return [step for step in steps if step.tool != "search_funds" and not step.failed]
 
 
 def this_turn(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -109,12 +123,32 @@ def build_graph(brain: Brain, tools: list, settings: Settings, memory):
 
 @asynccontextmanager
 async def local_mcp_session():
-    """Starts mcp_server.py as a separate program and connects to it. The server never sees the Groq key."""
-    server = StdioServerParameters(command=sys.executable, args=["-m", "fundlens.mcp_server"], cwd=str(ROOT),
-                                   env={"FUND_DATA_URL": os.environ["FUND_DATA_URL"]} if "FUND_DATA_URL" in os.environ else None)
+    """Starts mcp_server.py as a separate program and connects to it.
+
+    The server doesn't need the Groq key, so it doesn't get it: `env` replaces our own variables, and the server is
+    told not to read .env.
+    """
+    env = {"PYTHON_DOTENV_DISABLED": "1"}
+    if "FUND_DATA_URL" in os.environ:
+        env["FUND_DATA_URL"] = os.environ["FUND_DATA_URL"]
+    server = StdioServerParameters(command=sys.executable, args=["-m", "fundlens.mcp_server"], cwd=str(ROOT), env=env)
     async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
         await session.initialize()
         yield session
+
+
+def _real_error(error: BaseException) -> BaseException:
+    """The MCP connection wraps every error in a group. Take out the one inside, so that callers can catch it."""
+    while isinstance(error, BaseExceptionGroup) and len(error.exceptions) == 1:
+        error = error.exceptions[0]
+    return error
+
+
+def _skipped(messages: list[AnyMessage]) -> list[ToolMessage]:
+    """The user can ask something new while tool calls still wait for an OK. An LLM rejects a conversation in which
+    a tool call has no reply, so give each of them one."""
+    return [ToolMessage("Skipped: the user asked something else.", tool_call_id=call["id"], name=call["name"], status="error")
+            for message in messages[-1:] for call in getattr(message, "tool_calls", [])]
 
 
 class FundLens:
@@ -141,15 +175,18 @@ class FundLens:
         question = question.strip()
         if not question:
             raise ValueError("Please type a question.")
-        return await self._run({"messages": [HumanMessage(question)]}, conversation)
+        return await self._run(HumanMessage(question), conversation)
 
     async def answer_approval(self, approved: bool, conversation: str = "default") -> Reply:
-        """Continue after the user said yes or no to the tool calls in `Reply.waiting_for`."""
+        """Continue after the user said yes or no to the tool calls in `Reply.waiting_for`.
+
+        Raises NothingToApprove if no tool call is waiting in this conversation.
+        """
         return await self._run(Command(resume=approved), conversation)
 
     async def report(self, question: str, steps: list[Step]) -> Reply:
         """Turn the facts from an earlier reply into a one-page report. Needs an AI model."""
-        facts = "\n".join(f"{step.tool}: {step.result}" for step in steps if not step.failed)
+        facts = "\n".join(f"{step.tool}: {step.result}" for step in lookups(steps))
         if self.mode != "ai" or not facts:
             raise ValueError("A report needs an AI model and at least one fact.")
         model = self._model()
@@ -158,19 +195,28 @@ class FundLens:
             return text_of(await model.ainvoke([SystemMessage(system), HumanMessage(user)])).strip()
 
         report = await write_report(question, facts, ask_llm)
-        return Reply(report.markdown, self.mode, warnings=report.problems)
+        return Reply(f"{report.markdown}\n\n{PAST_RETURNS_NOTE}", self.mode, warnings=report.problems)
 
-    async def _run(self, graph_input, conversation: str) -> Reply:
+    async def _run(self, next_input: HumanMessage | Command, conversation: str) -> Reply:
         config = {"configurable": {"thread_id": conversation}}
-        async with self._open_session() as session:
-            tools = await load_mcp_tools(session)
-            brain = LLMBrain(self._model(), tools) if self.mode == "ai" else OfflineBrain()
-            state = await build_graph(brain, tools, self.settings, self._memory).ainvoke(graph_input, config)
+        try:
+            async with self._open_session() as session:
+                tools = await load_mcp_tools(session)
+                brain = LLMBrain(self._model(), tools) if self.mode == "ai" else OfflineBrain()
+                graph = build_graph(brain, tools, self.settings, self._memory)
+                before = await graph.aget_state(config)
+                if isinstance(next_input, HumanMessage):
+                    next_input = {"messages": [*_skipped(before.values.get("messages", [])), next_input]}
+                elif not before.interrupts:
+                    raise NothingToApprove("Nothing is waiting for your OK in this conversation.")
+                state = await graph.ainvoke(next_input, config)
+        except BaseExceptionGroup as group:
+            raise _real_error(group) from None
         turn = this_turn(state["messages"])
         results = {m.tool_call_id: m for m in facts_in(turn)}
         steps = [Step(call["name"], call["args"], text_of(results[call["id"]]), results[call["id"]].status == "error")
                  for m in turn for call in getattr(m, "tool_calls", []) if call["id"] in results]
         if state.get("__interrupt__"):
             return Reply("I need your OK before I use these tools.", self.mode, steps,
-                         waiting_for=state["__interrupt__"][0].value)
-        return Reply(text_of(turn[-1]), self.mode, steps, state["warnings"])
+                         waiting_for=state["__interrupt__"][0].value, conversation=conversation)
+        return Reply(text_of(turn[-1]), self.mode, steps, state["warnings"], conversation=conversation)

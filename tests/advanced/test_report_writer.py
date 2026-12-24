@@ -3,6 +3,8 @@ import pytest
 from conftest import call
 
 from fundlens.advanced.report_writer import REPORT_PROMPT, SECTIONS, find_problems, write_report
+from fundlens.agent import Step
+from fundlens.guardrails import PAST_RETURNS_NOTE
 
 FACTS = '{"fund": "Alpha", "return_per_year_percent": 12.96, "total_return_percent": 83.96}'
 GOOD = "## Summary\nAlpha grew.\n## The numbers\n| Alpha | 12.96% |\n## What this does not tell you\nThe future."
@@ -64,11 +66,24 @@ async def test_the_app_can_turn_a_reply_into_a_report(make_lens):
     lens = make_lens(call("fund_return", code=1, years=3), "DONE", "It grew.", GOOD.replace("12.96%", "steadily"))
     reply = await lens.ask("How much did Alpha grow in 3 years?")
     report = await lens.report("How much did Alpha grow in 3 years?", reply.steps)
-    assert report.text.startswith("## Summary") and report.warnings == []
+    assert report.text.startswith("## Summary") and report.text.endswith(PAST_RETURNS_NOTE) and report.warnings == []
     assert "Alpha Flexi Cap Fund" in lens.fake_model.seen[-1][-1].content
 
 
-async def test_a_report_needs_facts_and_a_model(make_lens):
-    for lens in (make_lens("unused"), make_lens()):
-        with pytest.raises(ValueError):
-            await lens.report("?", [])
+async def test_the_app_shows_what_is_still_wrong_with_a_report(make_lens):
+    bad = GOOD.replace("12.96", "45.5")
+    report = await make_lens(bad, bad).report("How is Alpha?", [Step("fund_return", {}, FACTS, False)])
+    assert report.warnings == ["The number 45.5 is not in the facts."]
+
+
+@pytest.mark.parametrize("steps", [[], [Step("fund_return", {}, FACTS, True)], [Step("search_funds", {}, "[1]", False)]])
+async def test_a_report_needs_a_fact(make_lens, steps):
+    lens = make_lens(GOOD)
+    with pytest.raises(ValueError, match="at least one fact"):
+        await lens.report("?", steps)
+    assert lens.fake_model.seen == []
+
+
+async def test_a_report_needs_a_model(make_lens):
+    with pytest.raises(ValueError, match="AI model"):
+        await make_lens().report("?", [Step("fund_return", {}, FACTS, False)])

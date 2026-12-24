@@ -4,8 +4,9 @@ import json
 import uuid
 
 import streamlit as st
+from groq import RateLimitError
 
-from fundlens.agent import FundLens, Reply
+from fundlens.agent import LIMIT_REACHED, FundLens, Reply, lookups
 
 EXAMPLES = [
     "What is the NAV of Parag Parikh Flexi Cap?",
@@ -37,7 +38,9 @@ def run(work) -> None:
     try:
         with st.spinner("Checking the fund data..."):
             st.session_state.chat.append(("assistant", asyncio.run(work)))
-    except Exception as error:  # e.g. wrong key, no internet, or the free limit was reached
+    except RateLimitError:
+        st.session_state.chat.append(("assistant", Reply(LIMIT_REACHED, "error")))
+    except Exception as error:  # e.g. wrong key or no internet
         st.session_state.chat.append(("assistant", Reply(f"Something went wrong: {error}", "error")))
 
 
@@ -50,14 +53,15 @@ st.write("Ask about Indian mutual funds. An agent fetches live prices and shows 
 if lens.mode == "offline":
     st.info("Demo mode: simple rules choose the tools. Add a Groq key to `.env` to let an AI model do it.")
 
-question = st.chat_input("For example: how much did HDFC Flexi Cap grow in 3 years?")
+last = st.session_state.chat[-1][1] if st.session_state.chat else None
+waiting = isinstance(last, Reply) and bool(last.waiting_for)
+question = st.chat_input("Approve or decline first." if waiting else "For example: how much did HDFC Flexi Cap grow in 3 years?",
+                         disabled=waiting)
 if not st.session_state.chat:
     for example in EXAMPLES:
         if st.button(example):
             question = example
 
-waiting = bool(st.session_state.chat) and not isinstance(st.session_state.chat[-1][1], str) \
-    and bool(st.session_state.chat[-1][1].waiting_for)
 if question and not waiting:
     st.session_state.chat.append(("user", question))
     run(lens.ask(question, st.session_state.conversation))
@@ -71,20 +75,20 @@ for role, message in st.session_state.chat:
         else:
             show(message)
 
-if lens.mode == "ai" and st.session_state.chat:
-    last = st.session_state.chat[-1][1]
-    if isinstance(last, Reply) and not last.waiting_for and any(not step.failed for step in last.steps):
-        if st.button("Write a report"):
-            asked = next(message for role, message in reversed(st.session_state.chat) if role == "user")
-            run(lens.report(asked, last.steps))
-            st.rerun()
+if lens.mode == "ai" and isinstance(last, Reply) and not waiting and lookups(last.steps):
+    if st.button("Write a report"):
+        asked = next(message for role, message in reversed(st.session_state.chat) if role == "user")
+        run(lens.report(asked, last.steps))
+        st.rerun()
 
 if waiting:
-    for call in st.session_state.chat[-1][1].waiting_for:
+    for call in last.waiting_for:
         st.markdown(f"**{call['tool']}** `{json.dumps(call['inputs'])}`")
     yes, no = st.columns(2)
-    approved = yes.button("Approve", type="primary", width="stretch")
-    if approved or no.button("Decline", width="stretch"):
+    # New buttons for every request, so that a double click can't also approve the next one, unseen.
+    request = f"{len(st.session_state.chat)}-{len(last.steps)}"
+    approved = yes.button("Approve", key=f"yes-{request}", type="primary", width="stretch")
+    if approved or no.button("Decline", key=f"no-{request}", width="stretch"):
         st.session_state.chat.pop()  # the next reply replaces "I need your OK", and lists every step
         run(lens.answer_approval(approved, st.session_state.conversation))
         st.rerun()
