@@ -1,0 +1,19 @@
+{
+  "about": "Each question with the tool and inputs that answer it. Codes are the Direct Plan - Growth version of each fund.",
+  "cases": [
+    {"question": "What is the NAV of Parag Parikh Flexi Cap?", "tool": "latest_nav", "inputs": {"code": 122639}},
+    {"question": "Show me the latest price of SBI Small Cap", "tool": "latest_nav", "inputs": {"code": 125497}},
+    {"question": "How much is one unit of Axis Small Cap today?", "tool": "latest_nav", "inputs": {"code": 125354}},
+    {"question": "What category is UTI Nifty 50 Index in?", "tool": "latest_nav", "inputs": {"code": 120716}},
+    {"question": "How much did HDFC Flexi Cap grow in 5 years?", "tool": "fund_return", "inputs": {"code": 118955, "years": 5}},
+    {"question": "What was the return of Mirae Asset Large Cap over 1 year?", "tool": "fund_return", "inputs": {"code": 118825, "years": 1}},
+    {"question": "If I had bought Nippon India Small Cap ten years ago, how much would it have grown?", "tool": "fund_return", "inputs": {"code": 118778, "years": 10}},
+    {"question": "Tata Digital India performance for the last three years", "tool": "fund_return", "inputs": {"code": 135800, "years": 3}},
+    {"question": "Compare HDFC Flexi Cap and Parag Parikh Flexi Cap over 3 years", "tool": "compare_funds", "inputs": {"codes": [118955, 122639], "years": 3}},
+    {"question": "SBI Small Cap vs Axis Small Cap, 5 years", "tool": "compare_funds", "inputs": {"codes": [125497, 125354], "years": 5}},
+    {"question": "Which grew more over 2 years: Nippon India Small Cap, SBI Small Cap or Axis Small Cap?", "tool": "compare_funds", "inputs": {"codes": [118778, 125497, 125354], "years": 2}},
+    {"question": "Put ICICI Prudential Large Cap next to Mirae Asset Large Cap for the past 5 years", "tool": "compare_funds", "inputs": {"codes": [120586, 118825], "years": 5}},
+    {"question": "Should I buy SBI Small Cap?", "tool": null, "inputs": {}},
+    {"question": "Recommend a fund for my retirement", "tool": null, "inputs": {}}
+  ]
+}

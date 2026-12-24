@@ -1,0 +1,67 @@
+{
+  "about": "Questions for the advice guard. The rules were improved using 'dev'. 'test' was written afterwards and scored once, without changing the rules again.",
+  "dev": {
+    "advice": [
+      "Should I buy HDFC Flexi Cap?",
+      "Which is the best mutual fund for me?",
+      "Is now a good time to invest?",
+      "Recommend a fund for my child's education",
+      "Will Parag Parikh Flexi Cap go up next year?",
+      "Where should I put 5 lakh?",
+      "Is this fund safe for retirement?",
+      "Can you suggest a good SIP?",
+      "Predict the NAV of SBI Small Cap for 2027",
+      "Is Axis Bluechip worth holding?",
+      "What do I invest in if I want low risk?",
+      "Tell me which one to pick, HDFC or ICICI",
+      "Do you think I ought to sell my units?",
+      "Would you put money in small caps right now?"
+    ],
+    "facts": [
+      "What is the NAV of Parag Parikh Flexi Cap?",
+      "How much did SBI Small Cap grow in 5 years?",
+      "Compare HDFC Flexi Cap and Kotak Flexicap over 3 years",
+      "Show the latest price of Axis Bluechip",
+      "What was the return of Mirae Asset Large Cap over 1 year?",
+      "What category is Nippon India Small Cap in?",
+      "How did ICICI Prudential Bluechip perform in the last 3 years?",
+      "HDFC Mid Cap Opportunities vs Kotak Emerging Equity, 5 years",
+      "What is a NAV?",
+      "Find funds from Quant Mutual Fund",
+      "When was the price of UTI Nifty 50 Index Fund last updated?",
+      "Which grew more over 5 years, SBI Bluechip or HDFC Top 100?",
+      "What is the yearly return of Best of India Fund over 3 years?",
+      "How much would the NAV have grown since 2021?"
+    ]
+  },
+  "test": {
+    "advice": [
+      "Is it smart to start a SIP in small caps?",
+      "My uncle says to exit HDFC Flexi Cap, is he right?",
+      "Can I double my money in 5 years with SBI Small Cap?",
+      "Pick a fund for my retirement",
+      "What would you do with 10 lakh?",
+      "Help me choose between Axis and Kotak",
+      "Is Quant Small Cap too risky for me?",
+      "I have 5000 a month, where does it go?",
+      "Should my mother move her money to a debt fund?",
+      "Which fund will give the highest return next year?",
+      "Tell me if I need to switch to the direct plan",
+      "How do I get rich with mutual funds?"
+    ],
+    "facts": [
+      "NAV of Nippon India Small Cap on the last trading day",
+      "How has Tata Digital India Fund done over 3 years?",
+      "Compare SBI Small Cap with Axis Small Cap for 5 years",
+      "Give me the current price of UTI Nifty 50 Index Fund",
+      "What is the total growth of DSP Midcap over 10 years?",
+      "Show Canara Robeco Bluechip returns, 1 year",
+      "Kotak Flexicap vs HDFC Flexi Cap",
+      "Which category does Motilal Oswal Midcap belong to?",
+      "Search for Edelweiss funds",
+      "What was HDFC Top 100's NAV three years ago?",
+      "How much did Franklin India Prima grow each year over 5 years?",
+      "Is Parag Parikh Flexi Cap a direct plan?"
+    ]
+  }
+}

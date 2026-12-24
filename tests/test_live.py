@@ -1,0 +1,25 @@
+"""Uses the internet and starts the real MCP server:  pytest -m live"""
+import pytest
+
+from fundlens.agent import FundLens
+from fundlens.config import Settings
+
+pytestmark = pytest.mark.live
+
+
+async def test_real_fund_through_the_real_mcp_server():
+    reply = await FundLens(Settings(groq_api_key="", ask_before_tools=False)).ask("What is the NAV of Parag Parikh Flexi Cap?")
+    assert [s.tool for s in reply.steps] == ["search_funds", "latest_nav"]
+    assert not any(s.failed for s in reply.steps) and "₹" in reply.text
+
+
+def test_the_web_page_shows_the_answer_and_nothing_else():
+    from streamlit.testing.v1 import AppTest
+
+    page = AppTest.from_file("../app.py", default_timeout=60).run()
+    page.chat_input[0].set_value("Compare Parag Parikh Flexi Cap and HDFC Flexi Cap over 5 years").run()
+    assert not page.exception
+    question, answer = page.chat_message
+    assert len(question.children) == 1 and "Compare" in question.markdown[0].value
+    assert "a year over 5 years" in answer.markdown[0].value
+    assert "None" not in [m.value for m in page.markdown]

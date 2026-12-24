@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Personal study notes
+TASKS.md
+STUDY-GUIDE.md

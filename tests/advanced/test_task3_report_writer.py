@@ -1,0 +1,61 @@
+"""Task 3:  pytest -m task tests/advanced/test_task3_report_writer.py"""
+import pytest
+
+from fundlens.advanced.report_writer import REPORT_PROMPT, SECTIONS, find_problems, write_report
+
+pytestmark = pytest.mark.task
+
+FACTS = '{"fund": "Alpha", "return_per_year_percent": 12.96, "total_return_percent": 83.96}'
+GOOD = "## Summary\nAlpha grew.\n## The numbers\n| Alpha | 12.96% |\n## What this does not tell you\nThe future."
+
+
+def fake_llm(*replies):
+    replies, seen = list(replies), []
+
+    async def ask(system, user):
+        seen.append((system, user))
+        return replies.pop(0)
+
+    ask.seen = seen
+    return ask
+
+
+def test_a_good_report_has_no_problems():
+    assert find_problems(GOOD, FACTS) == []
+
+
+def test_each_missing_heading_is_named():
+    problems = find_problems("## Summary\nAlpha grew 12.96%.", FACTS)
+    assert len(problems) == 2
+    assert SECTIONS[1] in problems[0] and SECTIONS[2] in problems[1]
+
+
+def test_headings_in_the_wrong_order():
+    first, rest = GOOD.split("## The numbers")
+    assert len(find_problems("## The numbers" + rest + "\n" + first, FACTS)) == 1
+
+
+def test_an_invented_number_is_named():
+    [problem] = find_problems(GOOD.replace("12.96", "45.5"), FACTS)
+    assert "45.5" in problem
+
+
+async def test_a_good_first_try_is_not_repeated():
+    llm = fake_llm(GOOD)
+    report = await write_report("How is Alpha?", FACTS, llm)
+    assert (report.markdown, report.problems, report.attempts) == (GOOD, [], 1)
+    system, user = llm.seen[0]
+    assert system == REPORT_PROMPT and FACTS in user and "How is Alpha?" in user
+
+
+async def test_a_bad_first_try_is_sent_back_with_its_problems():
+    llm = fake_llm(GOOD.replace("12.96", "45.5"), GOOD)
+    report = await write_report("How is Alpha?", FACTS, llm)
+    assert report.problems == [] and report.attempts == 2
+    assert "45.5" in llm.seen[1][1]
+
+
+async def test_a_bad_second_try_is_returned_but_not_hidden():
+    bad = GOOD.replace("12.96", "45.5")
+    report = await write_report("How is Alpha?", FACTS, fake_llm(bad, bad))
+    assert report.attempts == 2 and len(report.problems) == 1
