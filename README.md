@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|
 | Workflow | [agent.py](fundlens/agent.py) | LangGraph, with a limit of 8 tool calls and memory for each conversation |
 | Two agents | [brains.py](fundlens/brains.py) | The researcher can use tools but doesn't write. The explainer writes but has no tools |
-| Tools | [tools.py](fundlens/tools.py), [volatility.py](fundlens/advanced/volatility.py) | Search, latest NAV, past growth, comparison, and how much a fund's price swings |
+| Tools | [tools.py](fundlens/tools.py), [volatility.py](fundlens/advanced/volatility.py), [top_funds.py](fundlens/advanced/top_funds.py) | Search, latest NAV, past growth, comparison, how much a fund's price swings, and which funds grew the most |
 | MCP server | [mcp_server.py](fundlens/mcp_server.py) | The tools run as a separate program that other AI apps can use too |
 | Maths | [calculations.py](fundlens/calculations.py) | Plain Python. The LLM never calculates |
 | Human approval | [approval.py](fundlens/advanced/approval.py) | Optional: the agent pauses and shows each tool call until you say yes or no |
@@ -41,12 +41,15 @@ Measured by [evaluate.py](fundlens/evaluate.py) ([full output](docs/results.md))
 
 | Questions | Advice requests refused | Factual questions let through |
 |---|---|---|
-| Used to write the rules (226 + 204) | 100% | 100% |
+| Used to write the rules (240 + 218) | 100% | 100% |
 | **Not seen while writing the rules (25 + 24)** | **100%** (25 of 25) | **88%** (21 of 24) |
+| **Not seen, about top funds (20 + 20)** | **95%** (19 of 20) | **90%** (18 of 20) |
 
 It took three versions to get here. The first refused only 50% of unseen advice requests. The second refused 11 of 12, but a reviewer then got 21 of 30 plain requests past it, such as "Is SBI Small Cap good?". A list of advice wordings is never complete, so the third version also refuses any question that shows no sign of asking for a fact. The price is that it sometimes refuses a harmless question.
 
-The second and third versions were each measured once, on questions from an AI assistant that had not seen the rules. 25 is still a small test, and real people will find wordings that get through. So the rules are only the first layer: the explainer is also told never to advise, and no tool can rank funds by quality or predict. That second layer has not been measured.
+The last row came later, when the app learned to list the funds that grew the most. "Top 5 performing funds" asks for a fact and "top 5 performing funds to buy" asks for advice, so the guard lets a question like this through only if every word in it is known to be harmless. Two older examples ("top performing elss" and "best performing small cap fund") moved from advice to facts because of this. The one advice request it missed: "Can the small cap funds that grew the most over the past 5 years repeat that performance?" It got past an older rule, which allows questions about the past.
+
+The second and third versions were each measured once, on questions from an AI assistant that had not seen the rules. 25 is still a small test, and real people will find wordings that get through. So the rules are only the first layer: the explainer is also told never to advise, and no tool can judge a fund or predict. The one that ranks uses past growth only. That second layer has not been measured.
 
 ### Does it pick the right tool?
 
@@ -57,7 +60,7 @@ Measured by [tool_choice.py](fundlens/advanced/tool_choice.py) on 12 questions w
 | Demo mode (rules) | **6 of 12 (50%)** | 50% | 100% | 2 of 2 |
 | AI (`openai/gpt-oss-20b`) | Not measured yet: a limit was reached after 2 of 14 questions | | | |
 
-An answer can sound right after a wrong lookup, so this scores what the agent did, not what it wrote. None of the questions covers the volatility tool.
+An answer can sound right after a wrong lookup, so this scores what the agent did, not what it wrote. None of the questions covers the volatility or top-funds tools.
 
 ## Run it
 
@@ -90,7 +93,9 @@ It works without a key in demo mode, where simple rules choose the tools. To let
 
 ## Limits
 
-- Prices come from [mfapi.in](https://www.mfapi.in/), a free service that can be slow or down.
+- Prices come from [mfapi.in](https://www.mfapi.in/), a free service that can be slow or down. Lists of top funds use [AMFI's own files](https://www.amfiindia.com/), which can be a day newer.
+- A list of top funds takes about 8 seconds. It covers direct growth plans that still exist, so funds that did badly and were closed or merged are missing, and the whole group looks better than it was.
+- A few funds changed the size of their units, for example ten old units for one new one. The app detects this and doesn't show it as growth.
 - Memory is lost when the app restarts.
 - Demo mode understands only simple questions.
 - The advice check refuses a harmless question now and then. Asking it more simply usually helps.

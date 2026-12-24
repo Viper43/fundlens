@@ -98,4 +98,4 @@ with st.sidebar:
     if st.button("New conversation", width="stretch"):
         st.session_state.chat, st.session_state.conversation = [], str(uuid.uuid4())
         st.rerun()
-    st.caption("Prices: AMFI, through mfapi.in. This app gives information, not investment advice.")
+    st.caption("Prices: AMFI, most of them through mfapi.in. This app gives information, not investment advice.")

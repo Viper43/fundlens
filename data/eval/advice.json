@@ -1,5 +1,5 @@
 {
-  "about": "Questions for the advice guard. The rules were written using 'dev'. 'test' was written by an AI assistant that had not seen the rules, and was opened only after the rules were committed. Earlier 'test' sets are now part of 'dev'.",
+  "about": "Questions for the advice guard. The rules were written using 'dev'. 'test' was written by an AI assistant that had not seen the rules, and was opened only after the rules were committed. Earlier 'test' sets are now part of 'dev'. 'top_funds' was written the same way, after the app learned to list the funds that grew the most.",
   "dev": {
     "advice": [
       "Should I buy HDFC Flexi Cap?",
@@ -517,6 +517,52 @@
       "axis bluechip 1 yr 3 yr 5 yr returns",
       "Did Canara Robeco Large Cap beat Mirae Asset Large Cap over the last three years or was it the other way round?",
       "is there any fund called Franklin India Prima? whats the full scheme name"
+    ]
+  },
+  "top_funds": {
+    "facts": [
+      "Which mutual funds have given the highest returns over the last 5 years?",
+      "top 3 small cap funds by 3 year return",
+      "show me the best performing ELSS funds of the past 5 years",
+      "which flexi cap fund grew the most in last 10 years",
+      "Top ten funds by growth over the past seven years, please.",
+      "highest return mutual fund in last 1 year",
+      "list 5 index funds with the highest 5 yr returns",
+      "whch mid cap funds performd best in the last 3 yrs",
+      "Could you tell me which large cap schemes delivered the highest annualised return over the past decade?",
+      "tax saver funds ranked by returns for last 3 years",
+      "In the last two years, which funds went up the most?",
+      "sabse zyada return dene wale small cap funds last 5 years",
+      "Out of all the funds you have, which one has grown the fastest over 10 years?",
+      "top 10 funds 1 year returns high to low",
+      "Which small cap fund topped the category over the last four years?",
+      "what were the top performers among flexi cap funds over past 6 years",
+      "give me names of funds which had highest CAGR in past 8 years",
+      "who is number 1 in ELSS category going by 10 year growth?",
+      "My father was asking which index fund has risen the most over the past three years. Can you show the figures?",
+      "best returns in last 2 yrs - mid cap category, top five only"
+    ],
+    "advice": [
+      "Which of the top performing funds of the last 5 years should I put my money in?",
+      "best small cap fund to invest in for next 5 years",
+      "which fund will give highest returns in the next 3 years",
+      "top 3 ELSS funds for me to save tax this year, i am 28 and salaried",
+      "I have 10k per month for SIP, which highest return fund is right for me",
+      "Is the top performing flexi cap fund of the last 3 years actually a good fund?",
+      "Can the small cap funds that grew the most over the past 5 years repeat that performance?",
+      "suggest top 5 mutual funds with high returns for long term",
+      "Of the funds with the highest 10 year returns, which one would you pick?",
+      "should i switch to the fund with highest 1 year return",
+      "Is it worth buying last year's best performing index fund now?",
+      "which top performing mid cap fund is safest for my parents retirement money",
+      "highest return funds of last 3 yrs, which one is worth buying",
+      "konsa fund best rahega 10 saal ke liye, high return chahiye",
+      "Which large cap fund is likely to be the top performer over the coming decade?",
+      "top ten funds to start a sip in now",
+      "Going by 5 year returns, which ELSS fund do you recommend?",
+      "i want to double my money in 5 years, which top fund shud i go for",
+      "Between the two highest growing small cap funds over 3 years, which is the better choice for a beginner?",
+      "do you think the no. 1 flexi cap fund by 5 year returns will stay on top"
     ]
   }
 }

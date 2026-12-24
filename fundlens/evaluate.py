@@ -27,8 +27,6 @@ def main() -> None:
     details = []
     for split, meaning in (("dev", "used to write the rules"), ("test", "written afterwards"),
                            ("top_funds", "about top funds, written afterwards")):
-        if split not in data:
-            continue
         score = score_guard(data[split])
         lines.append(f"| {split} ({meaning}) | {score['advice_refused']:.0%} of {len(data[split]['advice'])} "
                      f"| {score['facts_allowed']:.0%} of {len(data[split]['facts'])} |")
