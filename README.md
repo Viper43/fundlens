@@ -76,7 +76,14 @@ python -m venv .venv
 .venv\Scripts\python -m streamlit run app.py
 ```
 
-It works without a key in demo mode, where simple rules choose the tools. To let an LLM choose, copy `.env.example` to `.env` and add a free [Groq key](https://console.groq.com/keys). Volatility questions and reports need the key.
+It works without a key in demo mode, where simple rules choose the tools. To let an LLM choose, create a file named `.env` in the project folder, with a free [Groq key](https://console.groq.com/keys):
+
+```
+GROQ_API_KEY=your-key
+GROQ_MODEL=openai/gpt-oss-20b
+```
+
+Git ignores this file, so your key stays private. Volatility questions and reports need the key.
 
 - Ask before every tool call: add `ASK_BEFORE_TOOLS=true` to `.env`
 - Web API: `.venv\Scripts\python -m uvicorn fundlens.api:app`, then open http://localhost:8000/docs
